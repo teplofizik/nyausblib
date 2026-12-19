@@ -20,7 +20,8 @@
   перечисление и CDC-ACM эхо (13/64/100/300 байт), а также полный
   conformance-набор (9/9 сценариев) через vendor-устройство `1209:0002`;
 - общий контроллерный DWC2-слой (`port/controller/dwc2/`) и бэкенд STM32F4
-  (`port/soc/stm32f4/`): на STM32F411CEU6 conformance-набор проходит 9/9;
+  (`port/soc/stm32f4/`): на STM32F411CEU6 conformance-набор проходит 9/9,
+  CDC-эхо 13/64/100/300 байт работает;
 - остальные аппаратные бэкенды (STM32F1, AVR, WCH32) и функции (`hid`,
   `msc`, `midi`, `audio`, ...) ещё не реализованы.
 
@@ -100,11 +101,11 @@ src/functions/       переносимые USB-функции (пока cdc_acm
 tests/host/          тесты логики на ПК (nyausb.host, nyausb.cdc_acm, nyausb.conformance)
 tests/host/support/  mock_backend, vhost, тестовая vendor-функция
 tests/conformance/   conformance_device.[ch] для проверки бэкендов
-tests/hardware/      прошивки: esp32s3/{conformance,cdc_acm}, stm32f4/conformance
+tests/hardware/      прошивки: esp32s3/{conformance,cdc_acm}, stm32f4/{conformance,cdc_acm}
 port/controller/dwc2/ общий контроллерный слой Synopsys DWC2 (slave, без DMA)
 port/soc/esp32s3/    SoC-обвязка ESP32-S3
 port/soc/stm32f4/    SoC-обвязка STM32F4 (CMSIS, OTG FS)
-tools/host/          conformance_usb.py (pyusb) для проверки на реальном ПК
+tools/host/          conformance_usb.py (pyusb), cdc_echo.py (pyserial) для проверки на ПК
 docs/                архитектура, ADR, портирование, описание функций
 ```
 
@@ -118,13 +119,12 @@ pio run -e esp32s3 -t upload      # UART-порт платы, по умолча�
 ```
 
 CDC-прошивка (`1209:0001`) определяется Windows как COM-порт (usbser.sys)
-и возвращает отправленные данные (эхо). Проверка через Python + pyserial:
+и возвращает отправленные данные (эхо). Общая проверка для любой платы
+(Python + pyserial): `--port` можно не указывать — порт ищется по VID/PID.
 
-```python
-import serial
-s = serial.Serial("COM49", 115200, timeout=0.5, write_timeout=1)
-s.write(b"Hello nyausb!")
-print(s.read(13))
+```sh
+python tools/host/cdc_echo.py --port COM49
+# или: python tools/host/cdc_echo.py --vid 0x1209 --pid 0x0001
 ```
 
 Conformance-прошивка (`tests/hardware/esp32s3/conformance`, `1209:0002`) —
@@ -147,6 +147,11 @@ cmake -S tests/hardware/stm32f4/conformance -B build-stm32f4 -G Ninja \
 cmake --build build-stm32f4
 st-flash --reset write build-stm32f4/nyausb_stm32f4_conformance.bin 0x08000000
 ```
+
+CDC-эхо (`1209:0001`): тот же рецепт с каталогом `tests/hardware/stm32f4/cdc_acm`
+и файлом `nyausb_stm32f4_cdc_acm.bin`; проверка — `python tools/host/cdc_echo.py --vid 0x1209 --pid 0x0001`.
+При отсутствии NRST после `st-flash` сбросить МК через
+`openocd -f interface/stlink.cfg -f target/stm32f4x.cfg -c "init; reset run; exit"`.
 
 Прошивка рассчитана на STM32F411 с HSE 25 МГц (SYSCLK 96 МГц, USB 48 МГц).
 При использовании HAL приложение должно определить `SysTick_Handler`

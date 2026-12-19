@@ -798,7 +798,8 @@ docs/               архитектура, ADR, портирование, фу�
    Общий контроллерный код вынесен в `port/controller/dwc2/`; SoC-обвязка
    STM32F4 — в `port/soc/stm32f4/` (CMSIS, PA11/PA12 AF10, OTG_FS clock/IRQ,
    GCCFG, TRDT=6, FIFO 80+5×16 при 320 словах). Тестовая прошивка —
-   `tests/hardware/stm32f4/conformance`.
+   `tests/hardware/stm32f4/conformance` (9/9) и `tests/hardware/stm32f4/cdc_acm`
+   (CDC-эхо 13/64/100/300 байт).
 6. **Бэкенд STM32F1 (FSDEV).**
    Проверка независимости ядра от модели DWC2.
 7. **Дальше:**
