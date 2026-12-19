@@ -26,3 +26,5 @@ if(NYAUSB_CONFIG_HEADER)
 endif()
 
 nyausb_enable_warnings(nyausb_core)
+
+add_subdirectory(functions)

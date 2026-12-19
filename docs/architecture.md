@@ -382,11 +382,14 @@ ROM/RAM-источник и длину ответа. Для OUT data stage фу�
   alt setting эндпоинты старой настройки выключаются, новой — включаются;
   хэндлы сохраняются.
 - На эндпоинте одновременно выполняется один трансфер. API:
-  - `ep_write(ep, buf, len, flags)` — запустить IN-трансфер;
+  - `ep_write(ep, buf, len, flags)` — запустить IN-трансфер; `len == 0`
+    допустим (buf может быть NULL) и означает отдельный zero-length пакет,
+    что используется, например, CDC-ACM для завершающего ZLP;
   - `ep_read(ep, buf, max_len, flags)` — запустить OUT-трансфер (до этого
     контроллер отвечает NAK);
   - `ep_set_stall(ep, bool)`;
-  - флаги включают явный запрос ZLP (`NYAUSB_XFER_ZLP`).
+  - флаг `NYAUSB_XFER_ZLP` просит бэкенд добавить ZLP после передачи данных
+    (сам ZLP можно передать и отдельным вызовом `ep_write` с `len == 0`).
 - Бэкенд выполняет весь трансфер (разбиение на пакеты, ZLP, toggle) и
   присылает одно событие завершения с результатом и числом байт. Пока
   трансфер не завершён, повторный запуск возвращает `BUSY`.
@@ -584,13 +587,20 @@ suspend/resume, backpressure, отмену трансферов.
 Тесты запускаются под ASan/UBSan и в CI. Здесь же проверяется основная масса
 протокольной логики каждого класса.
 
-Текущее состояние: `tests/host/test_main.c` + виртуальный бэкенд/хост
-(`tests/host/support/`) покрывают перечисление, дескрипторы и строки,
-`SET_ADDRESS`/`SET_CONFIGURATION`/`SET_INTERFACE`, control IN/OUT и ZLP,
-class/vendor-маршрутизацию, составное устройство из двух функций с IAD,
-эндпоинтные трансферы, halt/clear halt, смену alt setting с откатом, reset
-посреди control-трансфера и SOF/suspend/resume. Запуск: `ctest` в
-top-level сборке `nyausb`.
+Текущее состояние: два host-теста, регистрируемые в CTest.
+
+- `nyausb.host` (`tests/host/test_main.c`) + виртуальный бэкенд/хост
+  (`tests/host/support/`) покрывают перечисление, дескрипторы и строки,
+  `SET_ADDRESS`/`SET_CONFIGURATION`/`SET_INTERFACE`, control IN/OUT и ZLP,
+  class/vendor-маршрутизацию, составное устройство из двух функций с IAD,
+  эндпоинтные трансферы, halt/clear halt, смену alt setting с откатом, reset
+  посреди control-трансфера и SOF/suspend/resume.
+- `nyausb.cdc_acm` (`tests/host/test_cdc_acm.c`) покрывает дескрипторы CDC-ACM,
+  строку интерфейса, line coding/line state, bulk OUT с backpressure, bulk IN
+  с очередью и ZLP, Serial State notification, составное устройство с
+  test-функцией (CDC не с нулевого номера интерфейса) и reset.
+
+Запуск: `ctest` в top-level сборке `nyausb`.
 
 ### Уровень 2. Conformance бэкенда
 
@@ -668,7 +678,8 @@ top-level сборке `nyausb`.
 | Цель | Назначение |
 |---|---|
 | `nyausb::core` | Переносимое ядро; зависит только от стандартной библиотеки C. |
-| `nyausb::cdc_acm`, `nyausb::hid`, ... | Отдельная цель на функцию; зависит от `nyausb::core` (пока не реализованы). |
+| `nyausb::cdc_acm` | CDC-ACM (реализована); зависит от `nyausb::core`. |
+| `nyausb::hid`, ... | Отдельные цели будущих функций; зависят от `nyausb::core` (пока не реализованы). |
 | `nyausb::backend_esp32s3`, `nyausb::backend_stm32f4`, ... | Бэкенд конкретного контроллера + SoC-обвязка (пока не реализованы). |
 | `nyausb::test_support` | Виртуальный бэкенд, виртуальный хост и тестовая функция; только для тестов/хоста, не для прошивки. |
 
@@ -731,9 +742,12 @@ docs/               архитектура, ADR, портирование, фу�
    виртуальный бэкенд/хост, тесты enumeration (`GET_DESCRIPTOR`,
    `SET_ADDRESS`, `SET_CONFIGURATION`), class/vendor-запросы, эндпоинты,
    alt settings, составное устройство и reset-сценарии.
-2. **CDC-ACM как первая функция.**
-   IAD + два интерфейса, три эндпоинта, class-запросы с OUT data stage,
-   уведомления, bulk IN/OUT, ZLP/backpressure. Полное покрытие на хосте.
+2. **CDC-ACM как первая функция (выполнено).**
+   IAD + два интерфейса, три эндпоинта, class-запросы с OUT data stage
+   (`SET_LINE_CODING`, `GET_LINE_CODING`, `SET_CONTROL_LINE_STATE`),
+   уведомления Serial State, bulk IN/OUT, кольцевые буферы, backpressure и
+   отложенный ZLP. Полное покрытие на хосте (`nyausb.cdc_acm`), описание —
+   в [docs/functions/cdc_acm.md](functions/cdc_acm.md).
 3. **Бэкенд ESP32-S3.**
    DWC2-контроллер + SoC-обвязка, conformance-тест, smoke-тест CDC-ACM с
    реальным ПК.
@@ -762,6 +776,10 @@ docs/               архитектура, ADR, портирование, фу�
   переиспользования адресов эндпоинтов между alt setting.
 - Remote wakeup: флаг `DEVICE_REMOTE_WAKEUP` и `GET_STATUS` поддерживаются,
   но отдельной операции «разбудить шину» в контракте бэкенда ещё нет.
+- CDC-ACM: поддержана одна пара интерфейсов на экземпляр функции; ACM
+  bmCapabilities = 0x02 (line coding/control line/Serial State), поэтому
+  `SEND_BREAK` и comm features не рекламируются и завершаются STALL. См.
+  [docs/functions/cdc_acm.md](functions/cdc_acm.md).
 - Стратегия первого бэкенда ESP32-S3: собственный DWC2-драйвер или адаптер
   над DCD из TinyUSB как временная реализация.
 - Форма ISO-расширения контракта (после появления Audio).

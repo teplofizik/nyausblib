@@ -1,54 +1,13 @@
 /*
  * nyausb host tests: portable core + functions + virtual backend/host.
  */
-#include <stdio.h>
 #include <string.h>
 
 #include "nyausb/nyausb.h"
 #include "mock_backend.h"
 #include "vhost.h"
 #include "test_function.h"
-
-/* ------------------------------------------------------------------------- */
-/* Tiny test harness                                                         */
-/* ------------------------------------------------------------------------- */
-
-static int g_failures;
-static const char *g_current_test = "";
-
-#define CHECK(cond)                                                           \
-    do {                                                                      \
-        if (!(cond)) {                                                        \
-            printf("  FAIL %s:%d: %s\n", g_current_test, __LINE__, #cond);    \
-            g_failures++;                                                     \
-        }                                                                     \
-    } while (0)
-
-static void check_eq_impl(long expected, long actual, const char *expr,
-                          int line)
-{
-    if (expected != actual) {
-        printf("  FAIL %s:%d: %s (expected %ld, got %ld)\n", g_current_test,
-               line, expr, expected, actual);
-        g_failures++;
-    }
-}
-
-#define CHECK_EQ(expected, actual)                                            \
-    check_eq_impl((long)(expected), (long)(actual), #actual, __LINE__)
-
-static void check_mem_impl(const void *expected, const void *actual,
-                           unsigned long len, int line)
-{
-    if (len > 0u && memcmp(expected, actual, (size_t)len) != 0) {
-        printf("  FAIL %s:%d: memory differs (%lu bytes)\n", g_current_test,
-               line, len);
-        g_failures++;
-    }
-}
-
-#define CHECK_MEM(expected, actual, len)                                      \
-    check_mem_impl((expected), (actual), (unsigned long)(len), __LINE__)
+#include "test_harness.h"
 
 /* Request type shortcuts for vhost_control(). */
 #define RT_STD_DEV_IN ((uint8_t)0x80u)

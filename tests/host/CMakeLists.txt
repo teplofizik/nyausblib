@@ -19,3 +19,14 @@ set_target_properties(nyausb_host_tests PROPERTIES C_EXTENSIONS OFF)
 nyausb_enable_warnings(nyausb_host_tests)
 
 add_test(NAME nyausb.host COMMAND nyausb_host_tests)
+
+add_executable(nyausb_cdc_acm_tests test_cdc_acm.c)
+target_link_libraries(nyausb_cdc_acm_tests PRIVATE
+    nyausb::test_support
+    nyausb::cdc_acm
+    nyausb::core
+)
+set_target_properties(nyausb_cdc_acm_tests PROPERTIES C_EXTENSIONS OFF)
+nyausb_enable_warnings(nyausb_cdc_acm_tests)
+
+add_test(NAME nyausb.cdc_acm COMMAND nyausb_cdc_acm_tests)

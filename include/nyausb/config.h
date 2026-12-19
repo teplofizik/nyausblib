@@ -54,4 +54,12 @@
 #define NYAUSB_EP0_PACKET_MAX 64
 #endif
 
+/* CDC-ACM function buffers (rx/tx ring buffers; each must be >= 64). */
+#ifndef NYAUSB_CDC_ACM_RX_BUFFER_SIZE
+#define NYAUSB_CDC_ACM_RX_BUFFER_SIZE 128
+#endif
+#ifndef NYAUSB_CDC_ACM_TX_BUFFER_SIZE
+#define NYAUSB_CDC_ACM_TX_BUFFER_SIZE 128
+#endif
+
 #endif /* NYAUSB_CONFIG_H */
