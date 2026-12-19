@@ -17,8 +17,8 @@
 - conformance-девайс для проверки бэкендов/контроллеров и хост-скрипт для
   реального ПК;
 - бэкенд ESP32-S3 (DWC2, full-speed device): на реальном железе проверены
-  перечисление и CDC-ACM эхо (13/64/100/300 байт), conformance-устройство
-  перечисляется;
+  перечисление и CDC-ACM эхо (13/64/100/300 байт), а также полный
+  conformance-набор (9/9 сценариев) через vendor-устройство `1209:0002`;
 - остальные аппаратные бэкенды (STM32F4/F1, AVR, WCH32) и функции (`hid`,
   `msc`, `midi`, `audio`, ...) ещё не реализованы.
 
@@ -125,11 +125,14 @@ print(s.read(13))
 
 Conformance-прошивка (`tests/hardware/esp32s3/conformance`, `1209:0002`) —
 vendor-устройство. Для работы с ней на Windows нужен WinUSB/libusb-драйвер
-для vendor-интерфейса (например, через Zadig или WinUSB INF); после этого:
+для vendor-интерфейса (например, через Zadig или WinUSB INF), а для Python —
+пакеты `pyusb` и `libusb` (DLL `libusb-1.0.dll` должна быть доступна в PATH):
 
 ```sh
 python tools/host/conformance_usb.py --vid 0x1209 --pid 0x0002
 ```
+
+На ESP32-S3 скрипт проходит 9/9 сценариев.
 
 Подробности по бэкенду, раскладке FIFO и ограничениям — в
 [docs/porting.md](docs/porting.md).

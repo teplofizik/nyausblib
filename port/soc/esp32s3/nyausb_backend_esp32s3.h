@@ -43,6 +43,11 @@ typedef struct nyausb_backend_esp32s3_debug {
     uint32_t diepint0;
     uint32_t daint;
     uint32_t daintmsk;
+    uint32_t doepctl1;
+    uint32_t doepint1;
+    uint32_t doeptsiz1;
+    uint32_t diepctl1;
+    uint32_t diepint1;
     uint32_t grxfsiz;
     uint32_t gnptxfsiz;
     uint32_t gdfifocfg;

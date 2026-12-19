@@ -175,6 +175,16 @@ class ConformanceDevice:
             out.extend(chunk)
         return bytes(out)
 
+    def consume_zlp(self, timeout_ms=500):
+        """Consume the trailing zero-length packet of a 64-byte echo."""
+        try:
+            zlp = bytes(self.dev.read(self.ep_in, 64, timeout=timeout_ms))
+        except usb.core.USBTimeoutError as exc:
+            raise AssertionError("expected trailing ZLP, got timeout") from exc
+        if len(zlp) != 0:
+            raise AssertionError(
+                "expected trailing ZLP, got %d data bytes" % len(zlp))
+
     def expect_error(self, func, what):
         try:
             func()
@@ -255,11 +265,13 @@ def run_cases(dev, skip_sof=False):
                              timeout=dev.timeout) == 10
         got = dev.read_exact(dev.ep_in, 10)
         assert got == data[:10], "10-byte echo mismatch"
-        # 64-byte echo (ZLP is transparent for read_exact).
+        # 64-byte echo ends with a trailing ZLP (consumed explicitly so the
+        # next case starts with an idle IN endpoint).
         assert dev.dev.write(dev.ep_out, data,
                              timeout=dev.timeout) == 64
         got = dev.read_exact(dev.ep_in, 64)
         assert got == data, "64-byte echo mismatch"
+        dev.consume_zlp()
 
     def case_backpressure():
         bulk = bytes((i * 7 + 0x21) & 0xFF for i in range(9 * 64))
@@ -277,9 +289,10 @@ def run_cases(dev, skip_sof=False):
                                   timeout=dev.timeout),
             "10th bulk OUT")
         time.sleep(0.02)
-        # Drain all 576 bytes.
+        # Drain all 576 bytes. The last 64-byte chunk carries a trailing ZLP.
         got = dev.read_exact(dev.ep_in, 9 * 64)
         assert got == bulk, "backpressure echo mismatch"
+        dev.consume_zlp()
         info2 = dev.get_info()
         assert info2["rx_count"] == 0, "ring not drained: %d" % info2["rx_count"]
         time.sleep(0.05)
@@ -333,7 +346,10 @@ def run_cases(dev, skip_sof=False):
             lambda: dev.dev.write(dev.ep_out, b"\x01\x02\x03",
                                   timeout=dev.timeout),
             "bulk OUT while halted")
-        ctrl_ep_no_data(RT_STD_EP_OUT, 0x01, dev.ep_out)
+        # libusb clear_halt both sends CLEAR_FEATURE(ENDPOINT_HALT) and resets
+        # the host-side pipe; a raw control transfer is not enough after a
+        # STALL on Windows.
+        dev.dev.clear_halt(dev.ep_out)
         assert (ep_status(dev.ep_out)[0] & 1) == 0, "OUT halt not cleared"
         time.sleep(0.02)
         payload = b"HALT-OUT-RECOVER"
@@ -349,7 +365,7 @@ def run_cases(dev, skip_sof=False):
         assert dev.dev.write(dev.ep_out, payload,
                              timeout=dev.timeout) == len(payload)
         time.sleep(0.02)
-        ctrl_ep_no_data(RT_STD_EP_OUT, 0x01, dev.ep_in)
+        dev.dev.clear_halt(dev.ep_in)
         assert (ep_status(dev.ep_in)[0] & 1) == 0, "IN halt not cleared"
         assert dev.read_exact(dev.ep_in, len(payload)) == payload
 

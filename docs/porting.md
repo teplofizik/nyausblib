@@ -274,10 +274,16 @@ pyusb). Прошивка должна собрать устройство с `ny
 
 - Windows перечисляет CDC-устройство `1209:0001` через `usbser.sys`;
   эхо 13/64/100/300 байт проходит;
-- conformance-устройство `1209:0002` перечисляется (Windows видит
-  `nyausb conformance`, строки, конфигурацию), но для vendor-интерфейса
-  нужен WinUSB/libusb-драйвер (без него — `CM_PROB_FAILED_INSTALL`);
-  после установки драйвера запускается `tools/host/conformance_usb.py`.
+- conformance-устройство `1209:0002` с драйвером WinUSB/libusb проходит
+  `tools/host/conformance_usb.py` полностью: 9/9 сценариев (PING/GET_INFO,
+  control payload, READ_PATTERN, loopback, backpressure, DISCARD_RX,
+  halt/clear OUT и IN, периодический interrupt IN по SOF);
+- на Windows после STALL для снятия halt нужно использовать
+  `libusb_clear_halt`/`dev.clear_halt(ep)` (а не только ручной
+  `CLEAR_FEATURE`), иначе хост-пайп остаётся остановленным; скрипт это
+  учитывает;
+- 64-байтовое эхо завершается ZLP; хост-скрипт явно потребляет ZLP после
+  таких передач и корректно пропускает zero-length чтения при сливе очереди.
 
 Сборка/прошивка: PlatformIO (`pio run -e esp32s3 -t upload` в каталоге
 проекта; UART-порт платы CH343 — COM45, скорость 115200).

@@ -73,6 +73,7 @@ typedef struct dwc2_ep_slot {
     uint8_t busy;
     uint8_t stalled;
     uint8_t zlp_stage;
+    uint8_t reset_toggle;
     uint8_t addr;
     nyausb_ep_spec_t spec;
     uint16_t xfer_len;
@@ -1271,6 +1272,7 @@ static nyausb_status_t dwc2_ep_enable(void *ctx, uint8_t addr)
     slot->busy = 0u;
     slot->stalled = 0u;
     slot->zlp_stage = 0u;
+    slot->reset_toggle = 1u;
     if (is_in) {
         usb_dwc_diepctl_reg_t c =
             in_ctl_make(num, &slot->spec, true, false);
@@ -1338,6 +1340,8 @@ static nyausb_status_t dwc2_ep_set_stall(void *ctx, uint8_t addr,
             out_regs(num)->doepctl_reg.val = c.val;
         }
         slot->stalled = 0u;
+        /* Reset data toggle on the next transfer we start. */
+        slot->reset_toggle = 1u;
     }
     return NYAUSB_OK;
 }
@@ -1394,8 +1398,9 @@ static nyausb_status_t dwc2_ep_start_xfer(void *ctx, uint8_t addr,
         ts.pktcnt = 1u;
         reg->dieptsiz_reg.val = ts.val;
 
-        c = in_ctl_make(num, &slot->spec, false, true);
+        c = in_ctl_make(num, &slot->spec, slot->reset_toggle != 0u, true);
         reg->diepctl_reg.val = c.val;
+        slot->reset_toggle = 0u;
         if (len > 0u) {
             fifo_write(num, slot->in_buf, len);
         }
@@ -1420,8 +1425,9 @@ static nyausb_status_t dwc2_ep_start_xfer(void *ctx, uint8_t addr,
         ts.pktcnt = packets;
         reg->doeptsiz_reg.val = ts.val;
 
-        c = out_ctl_make(num, &slot->spec, false, true);
+        c = out_ctl_make(num, &slot->spec, slot->reset_toggle != 0u, true);
         reg->doepctl_reg.val = c.val;
+        slot->reset_toggle = 0u;
     }
     return NYAUSB_OK;
 }
@@ -1585,6 +1591,11 @@ void nyausb_backend_esp32s3_get_debug(nyausb_backend_esp32s3_debug_t *out)
     out->diepint0 = USB_DWC.diepint0_reg.val;
     out->daint = USB_DWC.daint_reg.val;
     out->daintmsk = USB_DWC.daintmsk_reg.val;
+    out->doepctl1 = USB_DWC.out_eps[0].doepctl_reg.val;
+    out->doepint1 = USB_DWC.out_eps[0].doepint_reg.val;
+    out->doeptsiz1 = USB_DWC.out_eps[0].doeptsiz_reg.val;
+    out->diepctl1 = USB_DWC.in_eps[0].diepctl_reg.val;
+    out->diepint1 = USB_DWC.in_eps[0].diepint_reg.val;
     out->grxfsiz = USB_DWC.grxfsiz_reg.val;
     out->gnptxfsiz = USB_DWC.gnptxfsiz_reg.val;
     out->gdfifocfg = USB_DWC.gdfifocfg_reg.val;

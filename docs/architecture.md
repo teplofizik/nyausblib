@@ -788,11 +788,12 @@ docs/               архитектура, ADR, портирование, фу�
    исходники в `port/soc/esp32s3/`, тестовые прошивки —
    `tests/hardware/esp32s3/{conformance,cdc_acm}`. На реальном ESP32-S3
    проверены перечисление в Windows и CDC-ACM эхо (13/64/100/300 байт).
-   Conformance-прошивка перечисляется как vendor-устройство `1209:0002`;
-   для запуска `conformance_usb.py` на Windows нужен WinUSB/libusb-драйвер
-   (встроенного драйвера для vendor-класса нет). Ограничения бэкенда:
-   только FS, без ISO, non-control IN не более одного пакета, 4 IN + 4 OUT
-   помимо EP0.
+   Conformance-прошивка `1209:0002` на Windows с установленным WinUSB/libusb
+   драйвером прошла `tools/host/conformance_usb.py` полностью: 9/9 сценариев
+   (PING/GET_INFO, control payload, READ_PATTERN, loopback, backpressure,
+   DISCARD_RX, halt/clear OUT и IN, периодический interrupt IN по SOF).
+   Ограничения бэкенда: только FS, без ISO, non-control IN не более одного
+   пакета, 4 IN + 4 OUT помимо EP0.
 5. **Бэкенд STM32F4 (DWC2).**
    Проверка, что общий DWC2-контроллерный код отделяется от SoC-обвязки.
 6. **Бэкенд STM32F1 (FSDEV).**
