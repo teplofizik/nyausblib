@@ -181,6 +181,9 @@ static nyausb_status_t mock_ep_set_stall(void *ctx, uint8_t addr, bool stall)
         return NYAUSB_ERR_NOT_FOUND;
     }
     slot->stalled = stall ? 1u : 0u;
+    if (stall) {
+        slot->busy = 0u; /* cancel a pending transfer, no completion event */
+    }
     return NYAUSB_OK;
 }
 

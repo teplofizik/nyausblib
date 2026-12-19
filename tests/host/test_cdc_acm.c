@@ -12,6 +12,8 @@
 #define RT_STD_DEV_IN ((uint8_t)0x80u)
 #define RT_STD_DEV_OUT ((uint8_t)0x00u)
 #define RT_STD_IF_IN ((uint8_t)0x81u)
+#define RT_STD_EP_OUT ((uint8_t)0x02u)
+#define RT_STD_EP_IN ((uint8_t)0x82u)
 #define RT_CLASS_IF_IN ((uint8_t)0xA1u)
 #define RT_CLASS_IF_OUT ((uint8_t)0x21u)
 
@@ -969,6 +971,85 @@ static void test_cdc_composite_and_reset(void)
     CHECK_EQ(0u, f.mock.event_overflow);
 }
 
+static void test_cdc_halt_clear(void)
+{
+    cdc_fixture_t f;
+    vhost_result_t r;
+    uint8_t data[84];
+    uint8_t out[64];
+    uint16_t transferred;
+    unsigned int i;
+
+    for (i = 0u; i < (unsigned int)sizeof(data); i++) {
+        data[i] = (uint8_t)(i + 1u);
+    }
+    fixture_init(&f);
+    enumerate_configured(&f);
+    CHECK_EQ(0x01u, nyausb_ep_address(f.cdc.ep_out));
+    CHECK_EQ(0x82u, nyausb_ep_address(f.cdc.ep_in));
+
+    /* Halt a pending OUT read: it is cancelled and re-armed after clear. */
+    CHECK_EQ(1u, mock_ep(&f.mock, 0x01u)->busy);
+    CHECK_EQ(NYAUSB_OK,
+             vhost_control(&f.dev, &f.mock, RT_STD_EP_OUT,
+                           NYAUSB_REQ_SET_FEATURE, 0u, 0x01u, 0u, NULL, 0u, &r));
+    CHECK_EQ(1u, mock_ep(&f.mock, 0x01u)->stalled);
+    CHECK_EQ(0u, mock_ep(&f.mock, 0x01u)->busy);
+    CHECK(!vhost_ep_out(&f.dev, &f.mock, 0x01u, data, 4u, NYAUSB_XFER_OK,
+                        &transferred));
+    CHECK_EQ(NYAUSB_OK,
+             vhost_control(&f.dev, &f.mock, RT_STD_EP_IN,
+                           NYAUSB_REQ_GET_STATUS, 0u, 0x01u, 2u, NULL, 0u, &r));
+    CHECK_EQ(1u, r.data[0]);
+    CHECK_EQ(NYAUSB_OK,
+             vhost_control(&f.dev, &f.mock, RT_STD_EP_OUT,
+                           NYAUSB_REQ_CLEAR_FEATURE, 0u, 0x01u, 0u, NULL, 0u,
+                           &r));
+    CHECK_EQ(0u, mock_ep(&f.mock, 0x01u)->stalled);
+    CHECK_EQ(1u, mock_ep(&f.mock, 0x01u)->busy);
+    CHECK(vhost_ep_out(&f.dev, &f.mock, 0x01u, data, 4u, NYAUSB_XFER_OK,
+                       &transferred));
+    CHECK_EQ(4u, nyausb_cdc_acm_rx_available(&f.cdc));
+    CHECK_EQ(4u, nyausb_cdc_acm_read(&f.cdc, out, (uint16_t)sizeof(out)));
+    CHECK_MEM(data, out, 4u);
+
+    /*
+     * Halt IN with 64 bytes in flight and 20 bytes queued: the in-flight
+     * packet is cancelled, the queued bytes are sent after clear halt.
+     */
+    CHECK_EQ(64u, nyausb_cdc_acm_write(&f.cdc, data, 64u));
+    CHECK_EQ(20u, nyausb_cdc_acm_write(&f.cdc, data + 64, 20u));
+    CHECK_EQ(1u, mock_ep(&f.mock, 0x82u)->busy);
+    CHECK_EQ(64u, mock_ep(&f.mock, 0x82u)->len);
+    CHECK_EQ(NYAUSB_OK,
+             vhost_control(&f.dev, &f.mock, RT_STD_EP_OUT,
+                           NYAUSB_REQ_SET_FEATURE, 0u, 0x82u, 0u, NULL, 0u, &r));
+    CHECK_EQ(1u, mock_ep(&f.mock, 0x82u)->stalled);
+    CHECK_EQ(0u, mock_ep(&f.mock, 0x82u)->busy);
+    CHECK(!vhost_ep_in(&f.dev, &f.mock, 0x82u, out, (uint16_t)sizeof(out),
+                       NYAUSB_XFER_OK, &transferred));
+    CHECK_EQ(NYAUSB_OK,
+             vhost_control(&f.dev, &f.mock, RT_STD_EP_OUT,
+                           NYAUSB_REQ_CLEAR_FEATURE, 0u, 0x82u, 0u, NULL, 0u,
+                           &r));
+    CHECK_EQ(0u, mock_ep(&f.mock, 0x82u)->stalled);
+    CHECK_EQ(1u, mock_ep(&f.mock, 0x82u)->busy);
+    CHECK_EQ(20u, mock_ep(&f.mock, 0x82u)->len);
+    CHECK(vhost_ep_in(&f.dev, &f.mock, 0x82u, out, (uint16_t)sizeof(out),
+                      NYAUSB_XFER_OK, &transferred));
+    CHECK_EQ(20u, transferred);
+    CHECK_MEM(data + 64, out, 20u);
+    CHECK_EQ(0u, mock_ep(&f.mock, 0x82u)->busy);
+
+    /* After recovery the CDC OUT endpoint keeps working. */
+    CHECK(vhost_ep_out(&f.dev, &f.mock, 0x01u, data, 8u, NYAUSB_XFER_OK,
+                       &transferred));
+    CHECK_EQ(8u, nyausb_cdc_acm_read(&f.cdc, out, (uint16_t)sizeof(out)));
+    CHECK_MEM(data, out, 8u);
+
+    fixture_deinit(&f);
+}
+
 int main(void)
 {
     RUN_TEST(test_cdc_descriptors_and_enumeration);
@@ -978,6 +1059,7 @@ int main(void)
     RUN_TEST(test_cdc_bulk_in_and_tx_flow);
     RUN_TEST(test_cdc_notification);
     RUN_TEST(test_cdc_composite_and_reset);
+    RUN_TEST(test_cdc_halt_clear);
 
     printf("\n%d failure(s)\n", g_failures);
     return (g_failures == 0) ? 0 : 1;

@@ -395,6 +395,12 @@ ROM/RAM-источник и длину ответа. Для OUT data stage фу�
   трансфер не завершён, повторный запуск возвращает `BUSY`.
 - Бэкенд сам управляет data toggle. При включении эндпоинта и снятии stall
   toggle сбрасывается.
+- Установка stall (`ep_set_stall(addr, true)`, в том числе по стандартному
+  `SET_FEATURE(ENDPOINT_HALT)`) отменяет незавершённый трансфер на эндпоинте:
+  бэкенд не присылает по нему событие завершения. Ядро сбрасывает `busy` и
+  вызывает `ep_halt(ep, true)`; функция должна сбросить собственные флаги
+  занятости. После снятия stall (`ep_halt(ep, false)`) функция может снова
+  запускать трансферы, в том числе из очереди.
 - После `ep_disable` (deconfigure, смена alt setting, reset) бэкенд
   отменяет/игнорирует незавершённые трансферы и не присылает по ним событий.
 - ISO-эндпоинты не вписываются в семантику «один трансфер с завершением по
@@ -423,7 +429,10 @@ task-контекста:
 - `set_interface(iface, alt)` — смена альтернативной настройки; ошибка
   приводит к откату на предыдущую настройку и STALL;
 - `ep_complete(ep, status, transferred)` — завершение трансфера;
-- `ep_halt(ep, halted)` — уведомление о stall/clear stall со стороны хоста;
+- `ep_halt(ep, halted)` — уведомление о stall/clear stall со стороны хоста.
+  При `halted=true` незавершённый трансфер уже отменён ядром/бэкендом:
+  функция сбрасывает свой флаг занятости эндпоинта. При `halted=false`
+  функция может перевзвести OUT-read или запустить отложенную TX-очередь;
 - `sof(frame)` — необязательный обработчик SOF;
 - `suspend()` / `resume()` — необязательные обработчики.
 
@@ -587,18 +596,24 @@ suspend/resume, backpressure, отмену трансферов.
 Тесты запускаются под ASan/UBSan и в CI. Здесь же проверяется основная масса
 протокольной логики каждого класса.
 
-Текущее состояние: два host-теста, регистрируемые в CTest.
+Текущее состояние: три host-теста, регистрируемые в CTest.
 
 - `nyausb.host` (`tests/host/test_main.c`) + виртуальный бэкенд/хост
   (`tests/host/support/`) покрывают перечисление, дескрипторы и строки,
   `SET_ADDRESS`/`SET_CONFIGURATION`/`SET_INTERFACE`, control IN/OUT и ZLP,
   class/vendor-маршрутизацию, составное устройство из двух функций с IAD,
-  эндпоинтные трансферы, halt/clear halt, смену alt setting с откатом, reset
-  посреди control-трансфера и SOF/suspend/resume.
+  эндпоинтные трансферы, halt/clear halt с отменой ожидающего трансфера,
+  смену alt setting с откатом, reset посреди control-трансфера и
+  SOF/suspend/resume.
 - `nyausb.cdc_acm` (`tests/host/test_cdc_acm.c`) покрывает дескрипторы CDC-ACM,
   строку интерфейса, line coding/line state, bulk OUT с backpressure, bulk IN
   с очередью и ZLP, Serial State notification, составное устройство с
-  test-функцией (CDC не с нулевого номера интерфейса) и reset.
+  test-функцией (CDC не с нулевого номера интерфейса), reset и halt/clear
+  обоих bulk-эндпоинтов с отменой in-flight передачи и восстановлением.
+- `nyausb.conformance` (`tests/host/test_conformance.c`) гоняет
+  conformance-девайс (`tests/conformance/`) через виртуальный хост: control
+  payload/ZLP/STALL, `READ_PATTERN`, loopback, backpressure, периодический
+  interrupt IN по SOF, halt/clear и reset.
 
 Запуск: `ctest` в top-level сборке `nyausb`.
 
@@ -616,6 +631,14 @@ suspend/resume, backpressure, отмену трансферов.
   несколько эндпоинтов, reset, повторное подключение, backpressure;
 - conformance-тесты не используют HID/CDC/MSC-логику. Если бэкенд их
   проходит, классовые функции на нём отдельно не перепроверяются.
+
+Реализация conformance-девайса: `tests/conformance/conformance_device.[ch]`
+(цель `nyausb::conformance_device`, только для тестов/прошивок). Это
+vendor-функция с loopback bulk OUT/IN, interrupt IN по SOF и набором
+vendor-запросов (`PING`, `SET/GET_PAYLOAD`, `READ_PATTERN`, `SET_MODE`,
+`GET_INFO`, `STALL`, `REJECT_DATA`). На ПК она проверяется через виртуальный
+хост (`nyausb.conformance`), на железе — той же прошивкой и хост-скриптом
+(протокол и сценарии описаны в [docs/porting.md](porting.md)).
 
 ### Уровень 3. Интеграционные smoke-тесты на железе
 
@@ -682,6 +705,7 @@ suspend/resume, backpressure, отмену трансферов.
 | `nyausb::hid`, ... | Отдельные цели будущих функций; зависят от `nyausb::core` (пока не реализованы). |
 | `nyausb::backend_esp32s3`, `nyausb::backend_stm32f4`, ... | Бэкенд конкретного контроллера + SoC-обвязка (пока не реализованы). |
 | `nyausb::test_support` | Виртуальный бэкенд, виртуальный хост и тестовая функция; только для тестов/хоста, не для прошивки. |
+| `nyausb::conformance_device` | Vendor-функция для проверки бэкенда/контроллера; только для тестовых прошивок и host-тестов. |
 
 Функции и бэкенды не должны тянуться в прошивку автоматически: приложение
 линкует только нужные цели. Для ESP-IDF и других систем сборки допускается
@@ -725,13 +749,13 @@ port/
   controller/       dwc2/, stm32_fsdev/, avr_usb/, wch_usbfs/, wch_usbhs/, ...
   soc/              esp32s3/, stm32f4/, stm32f1/, ...
 tests/
-  host/             unit-тесты ядра и функций
+  host/             unit-тесты ядра и функций (test_main, test_cdc_acm, test_conformance)
     support/        виртуальный бэкенд, виртуальный хост, тестовая функция
-  conformance/      общий набор проверок бэкенда
-  hardware/         прошивки-тесты для плат
+  conformance/      conformance_device.[ch]: vendor-функция для проверки бэкенда
+  hardware/         прошивки-тесты для плат (планируется)
 tools/
-  host/             скрипты libusb/pyusb
-examples/           примеры для плат
+  host/             conformance_usb.py (libusb/pyusb), будущие утилиты
+examples/           примеры для плат (планируется)
 docs/               архитектура, ADR, портирование, функции
 ```
 
@@ -748,14 +772,19 @@ docs/               архитектура, ADR, портирование, фу�
    уведомления Serial State, bulk IN/OUT, кольцевые буферы, backpressure и
    отложенный ZLP. Полное покрытие на хосте (`nyausb.cdc_acm`), описание —
    в [docs/functions/cdc_acm.md](functions/cdc_acm.md).
-3. **Бэкенд ESP32-S3.**
+3. **Conformance-набор бэкенда (выполнено для виртуального хоста).**
+   `tests/conformance/conformance_device.c` + `tests/host/test_conformance.c`:
+   протокол проверки контроллера/бэкенда, не зависящий от HID/CDC/MSC.
+   Хост-скрипт для реального ПК (`tools/host/conformance_usb.py`) добавлен,
+   на железе будет проверен вместе с первым бэкендом.
+4. **Бэкенд ESP32-S3.**
    DWC2-контроллер + SoC-обвязка, conformance-тест, smoke-тест CDC-ACM с
    реальным ПК.
-4. **Бэкенд STM32F4 (DWC2).**
+5. **Бэкенд STM32F4 (DWC2).**
    Проверка, что общий DWC2-контроллерный код отделяется от SoC-обвязки.
-5. **Бэкенд STM32F1 (FSDEV).**
+6. **Бэкенд STM32F1 (FSDEV).**
    Проверка независимости ядра от модели DWC2.
-6. **Дальше:**
+7. **Дальше:**
    HID, MIDI, MSC, Audio UAC1 (с ISO-расширением), network, AVRISP как сервис,
    составные устройства; AVR и WCH32 — после стабилизации контракта и
    появления SoC-обвязки.

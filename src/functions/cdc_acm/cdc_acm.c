@@ -430,6 +430,15 @@ static void cdc_ep_halt(nyausb_function_t *fn, nyausb_ep_t *ep, bool halted)
     nyausb_cdc_acm_t *cdc = (nyausb_cdc_acm_t *)fn->ctx;
 
     if (halted) {
+        /* Core/backend cancelled a pending transfer on this endpoint. */
+        if (ep == cdc->ep_out) {
+            cdc->rx_busy = 0u;
+        } else if (ep == cdc->ep_in) {
+            cdc->tx_busy = 0u;
+            cdc->tx_zlp = 0u;
+        } else if (ep == cdc->ep_notify) {
+            cdc->notify_busy = 0u;
+        }
         return;
     }
     if (ep == cdc->ep_out) {

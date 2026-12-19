@@ -30,3 +30,14 @@ set_target_properties(nyausb_cdc_acm_tests PROPERTIES C_EXTENSIONS OFF)
 nyausb_enable_warnings(nyausb_cdc_acm_tests)
 
 add_test(NAME nyausb.cdc_acm COMMAND nyausb_cdc_acm_tests)
+
+add_executable(nyausb_conformance_tests test_conformance.c)
+target_link_libraries(nyausb_conformance_tests PRIVATE
+    nyausb::test_support
+    nyausb::conformance_device
+    nyausb::core
+)
+set_target_properties(nyausb_conformance_tests PROPERTIES C_EXTENSIONS OFF)
+nyausb_enable_warnings(nyausb_conformance_tests)
+
+add_test(NAME nyausb.conformance COMMAND nyausb_conformance_tests)

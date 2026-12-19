@@ -932,14 +932,31 @@ static void test_endpoints_transfers_stall_status(void)
                       NYAUSB_XFER_OK, &transferred));
     CHECK_EQ(4u, transferred);
 
-    /* Halt is rejected while a transfer is pending. */
+    /* Halt cancels a pending transfer; clear halt lets the function re-arm. */
     CHECK_EQ(NYAUSB_OK, test_function_send_in(&f.ctx, in_data, 4u, 0u));
-    CHECK_EQ(NYAUSB_ERR_STALL,
+    CHECK_EQ(1u, mock_ep(&f.mock, 0x81u)->busy);
+    CHECK_EQ(NYAUSB_OK,
              vhost_control(&f.dev, &f.mock, RT_STD_EP_OUT,
                            NYAUSB_REQ_SET_FEATURE, 0u, 0x81u, 0u, NULL, 0u, &r));
+    CHECK_EQ(1u, mock_ep(&f.mock, 0x81u)->stalled);
+    CHECK_EQ(0u, mock_ep(&f.mock, 0x81u)->busy);
+    CHECK_EQ(3u, f.ctx.ep_halt_calls);
+    CHECK_EQ(1u, f.ctx.last_halt);
+    CHECK_EQ(NYAUSB_ERR_STATE, test_function_send_in(&f.ctx, in_data, 4u, 0u));
+    /* The cancelled transfer must not be reportable by the host anymore. */
+    CHECK(!vhost_ep_in(&f.dev, &f.mock, 0x81u, host_buf, sizeof(host_buf),
+                       NYAUSB_XFER_OK, &transferred));
+    CHECK_EQ(NYAUSB_OK,
+             vhost_control(&f.dev, &f.mock, RT_STD_EP_OUT,
+                           NYAUSB_REQ_CLEAR_FEATURE, 0u, 0x81u, 0u, NULL, 0u,
+                           &r));
     CHECK_EQ(0u, mock_ep(&f.mock, 0x81u)->stalled);
+    CHECK_EQ(4u, f.ctx.ep_halt_calls);
+    CHECK_EQ(0u, f.ctx.last_halt);
+    CHECK_EQ(NYAUSB_OK, test_function_send_in(&f.ctx, in_data, 4u, 0u));
     CHECK(vhost_ep_in(&f.dev, &f.mock, 0x81u, host_buf, sizeof(host_buf),
                       NYAUSB_XFER_OK, &transferred));
+    CHECK_EQ(4u, transferred);
 
     /* Unknown/invalid endpoints. */
     CHECK_EQ(NYAUSB_ERR_STALL,

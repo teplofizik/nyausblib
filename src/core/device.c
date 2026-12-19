@@ -588,7 +588,7 @@ static void standard_endpoint_request(nyausb_device_t *dev)
             return;
         }
         ep = nyausb__endpoint_by_addr(dev, addr);
-        if (ep == NULL || ep->busy != 0u) {
+        if (ep == NULL) {
             ep0_fail(dev);
             return;
         }
@@ -601,6 +601,12 @@ static void standard_endpoint_request(nyausb_device_t *dev)
                 return;
             }
             ep->halted = halt ? 1u : 0u;
+            /*
+             * Setting halt cancels a pending transfer; the backend must not
+             * report its completion. The function is notified via ep_halt and
+             * may re-arm the endpoint after the host clears halt.
+             */
+            ep->busy = 0u;
             fn = dev->functions[ep->function_index];
             if (fn != NULL && fn->ops != NULL && fn->ops->ep_halt != NULL) {
                 fn->ops->ep_halt(fn, ep, halt);

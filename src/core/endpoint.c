@@ -202,13 +202,13 @@ nyausb_status_t nyausb_ep_set_stall(nyausb_ep_t *ep, bool stall)
     if (status != NYAUSB_OK) {
         return status;
     }
-    if (ep->busy != 0u) {
-        return NYAUSB_ERR_BUSY;
-    }
     dev = ep->device;
     status = dev->backend.ops->ep_set_stall(dev->backend.ctx, ep->addr, stall);
     if (status == NYAUSB_OK) {
         ep->halted = stall ? 1u : 0u;
+        if (stall) {
+            ep->busy = 0u; /* backend cancels the pending transfer */
+        }
     }
     return status;
 }

@@ -112,8 +112,10 @@ uint16_t accepted = nyausb_cdc_acm_write(&cdc, data, data_len);
 - Короткие пакеты и zero-length OUT-пакеты обрабатываются корректно:
   zero-length пакет не добавляет данных и не вызывает `rx_ready`.
 - При ошибке трансфера данные не добавляются, эндпоинт перевзводится.
-  При STALL перевзвод происходит после снятия halt хостом (callback
-  `ep_halt(false)`).
+- При `SET_FEATURE(ENDPOINT_HALT)` от хоста ожидающий OUT-read отменяется
+  ядром/бэкендом; функция сбрасывает `rx_busy`. После
+  `CLEAR_FEATURE(ENDPOINT_HALT)` (`ep_halt(false)`) OUT-read перевзводится,
+  если в кольце есть место.
 
 ### TX (device → host)
 
@@ -136,6 +138,10 @@ uint16_t accepted = nyausb_cdc_acm_write(&cdc, data, data_len);
 - При ошибке трансфера оставшиеся в кольце данные не теряются; передачу
   можно возобновить через `nyausb_cdc_acm_flush()`. Уже отправлявшийся
   staging-пакет при ошибке не восстанавливается.
+- При `SET_FEATURE(ENDPOINT_HALT)` на bulk IN текущий трансфер (включая
+  возможный ZLP) отменяется, его staging-данные теряются; данные, остающиеся
+  в кольце, сохраняются. После `CLEAR_FEATURE(ENDPOINT_HALT)` отправка
+  очереди возобновляется автоматически.
 
 ## Serial State notification
 
@@ -192,4 +198,6 @@ callback `notify_done`.
   добавленные во время ZLP;
 - Serial State notification: формат, `BUSY`, ошибка и повторная отправка;
 - работу CDC в составном устройстве с другой функцией (интерфейсы CDC
-  начинаются не с 0) и reset.
+  начинаются не с 0) и reset;
+- halt/clear bulk OUT и IN: отмену ожидающего OUT-read и in-flight IN-пакета,
+  сохранение очереди и восстановление передачи после снятия halt.
