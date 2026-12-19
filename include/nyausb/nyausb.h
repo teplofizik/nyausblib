@@ -1,0 +1,19 @@
+/*
+ * nyausb - portable USB device logic
+ *
+ * Convenience umbrella header.
+ */
+#ifndef NYAUSB_H
+#define NYAUSB_H
+
+#include "nyausb/config.h"
+#include "nyausb/error.h"
+#include "nyausb/rom.h"
+#include "nyausb/control.h"
+#include "nyausb/endpoint.h"
+#include "nyausb/backend.h"
+#include "nyausb/descriptor.h"
+#include "nyausb/function.h"
+#include "nyausb/device.h"
+
+#endif /* NYAUSB_H */
