@@ -735,7 +735,7 @@ nyausb_status_t nyausb__build_descriptors(nyausb_device_t *dev)
         }
     }
 
-    if (b->length < 9u || b->length > 0xFFFFu) {
+    if (b->length < 9u) {
         return NYAUSB_ERR_INVALID;
     }
     cfg[2] = (uint8_t)(b->length & 0xFFu);

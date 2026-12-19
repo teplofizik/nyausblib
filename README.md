@@ -16,8 +16,11 @@
 - виртуальный бэкенд/хост и host-тесты логики на ПК;
 - conformance-девайс для проверки бэкендов/контроллеров и хост-скрипт для
   реального ПК;
-- аппаратные бэкенды и остальные функции (`hid`, `msc`, `midi`, `audio`, ...)
-  ещё не реализованы.
+- бэкенд ESP32-S3 (DWC2, full-speed device): на реальном железе проверены
+  перечисление и CDC-ACM эхо (13/64/100/300 байт), conformance-устройство
+  перечисляется;
+- остальные аппаратные бэкенды (STM32F4/F1, AVR, WCH32) и функции (`hid`,
+  `msc`, `midi`, `audio`, ...) ещё не реализованы.
 
 ## Документация
 
@@ -95,9 +98,41 @@ src/functions/       переносимые USB-функции (пока cdc_acm
 tests/host/          тесты логики на ПК (nyausb.host, nyausb.cdc_acm, nyausb.conformance)
 tests/host/support/  mock_backend, vhost, тестовая vendor-функция
 tests/conformance/   conformance_device.[ch] для проверки бэкендов
+tests/hardware/      PlatformIO-прошивки: esp32s3/conformance и esp32s3/cdc_acm
+port/soc/esp32s3/    бэкенд ESP32-S3 (DWC2, USB OTG FS device)
 tools/host/          conformance_usb.py (pyusb) для проверки на реальном ПК
 docs/                архитектура, ADR, портирование, описание функций
 ```
+
+## ESP32-S3: сборка и проверка
+
+Проекты PlatformIO:
+
+```sh
+cd tests/hardware/esp32s3/cdc_acm
+pio run -e esp32s3 -t upload      # UART-порт платы, по умолчанию COM45
+```
+
+CDC-прошивка (`1209:0001`) определяется Windows как COM-порт (usbser.sys)
+и возвращает отправленные данные (эхо). Проверка через Python + pyserial:
+
+```python
+import serial
+s = serial.Serial("COM49", 115200, timeout=0.5, write_timeout=1)
+s.write(b"Hello nyausb!")
+print(s.read(13))
+```
+
+Conformance-прошивка (`tests/hardware/esp32s3/conformance`, `1209:0002`) —
+vendor-устройство. Для работы с ней на Windows нужен WinUSB/libusb-драйвер
+для vendor-интерфейса (например, через Zadig или WinUSB INF); после этого:
+
+```sh
+python tools/host/conformance_usb.py --vid 0x1209 --pid 0x0002
+```
+
+Подробности по бэкенду, раскладке FIFO и ограничениям — в
+[docs/porting.md](docs/porting.md).
 
 Планируемые каталоги:
 

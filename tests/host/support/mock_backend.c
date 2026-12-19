@@ -288,7 +288,8 @@ static const nyausb_backend_ops_t mock_ops = {
     mock_ep0_status_in,
     mock_ep0_status_out,
     mock_ep0_stall,
-    mock_set_address
+    mock_set_address,
+    NULL /* set_address_prepare */
 };
 
 nyausb_backend_t *mock_backend_init(mock_backend_t *mock)

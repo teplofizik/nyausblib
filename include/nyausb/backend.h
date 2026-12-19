@@ -107,6 +107,14 @@ typedef struct nyausb_backend_ops {
 
     /* Apply the address after the status stage of SET_ADDRESS. */
     void (*set_address)(void *ctx, uint8_t addr);
+
+    /*
+     * Optional. Called before the status stage of SET_ADDRESS. Controllers
+     * such as DWC2 must latch the new address before the status packet is
+     * sent so that the next control transfer can arrive at the new address
+     * immediately. May be NULL; set_address() is still called afterwards.
+     */
+    void (*set_address_prepare)(void *ctx, uint8_t addr);
 } nyausb_backend_ops_t;
 
 typedef struct nyausb_backend {

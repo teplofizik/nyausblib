@@ -1,6 +1,8 @@
 /*
  * nyausb - control request response helpers (function-facing API).
  */
+#include <stddef.h>
+
 #include "nyausb/control.h"
 
 nyausb_status_t nyausb_ctl_reply_rom(nyausb_control_t *ctl,

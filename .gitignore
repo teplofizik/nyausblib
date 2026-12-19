@@ -1,0 +1,9 @@
+# PlatformIO / ESP-IDF build artifacts
+.pio/
+sdkconfig
+sdkconfig.old
+sdkconfig.esp32s3
+
+# Python
+__pycache__/
+*.pyc

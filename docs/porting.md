@@ -67,10 +67,16 @@
 - `ep0_status_out()` — принять zero-length OUT (status stage).
 - `ep0_stall()` — засталить EP0 до следующего SETUP.
 
-Бэкенд не разбирает запросы и не отвечает на них сам. `SET_ADDRESS`
-применяется только вызовом `set_address(addr)` после `EP0_STATUS_DONE`;
-если контроллер (например, DWC2) применяет адрес особым образом, это
-внутренняя деталь бэкенда.
+Бэкенд не разбирает запросы и не отвечает на них сам. Для `SET_ADDRESS`
+ядро вызывает два опциональных хука:
+
+- `set_address_prepare(addr)` — до отправки status IN; нужен контроллерам
+  вроде DWC2, которые должны уже использовать новый адрес для следующей
+  транзакции хоста (иначе следующий SETUP по новому адресу теряется);
+- `set_address(addr)` — после `EP0_STATUS_DONE` (основной, обязательный хук).
+
+Если `set_address_prepare` не задан (`NULL`), адрес применяется только в
+`set_address()` после status stage (так работает виртуальный бэкенд).
 
 ### 2.4. Эндпоинты
 
@@ -232,16 +238,49 @@ pyusb). Прошивка должна собрать устройство с `ny
 
 ## 5. Особенности платформ
 
-### ESP32-S3 (DWC2)
+### ESP32-S3 (DWC2) — реализовано
 
-- USB-OTG FS (DWC2), встроенный PHY; нужны корректные часы/сброс и
-  настройка FIFO.
-- Бэкенд может быть построен как общий DWC2-контроллерный драйвер + тонкая
-  обвязка ESP32-S3.
-- Внутри допустимо использовать низкоуровневый DCD из TinyUSB, если он
-  доступен в выбранной системе сборки; наружу — только контракт `nyausb`.
-- Прерывания: в ISR только фиксировать события/копировать setup; обработка —
-  в задаче, вызывающей `nyausb_task()`.
+Исходники: `port/soc/esp32s3/nyausb_backend_esp32s3.[ch]`, заголовок
+`nyausb_backend_esp32s3.h`. Примеры прошивок:
+`tests/hardware/esp32s3/conformance` (vendor conformance) и
+`tests/hardware/esp32s3/cdc_acm` (CDC-эхо).
+
+Реализация:
+
+- PHY и часы — через `usb_new_phy()` (OTG, internal PHY, device mode),
+  управление подключением — `USB_WRAP.otg_conf` (D+ pull-up) и
+  `DCTL.sftdiscon`;
+- DWC2 работает в **slave mode без DMA**: регистры через bitfields
+  `USB_DWC`, данные — через FIFO (`USB0.fifo[...]`);
+- раскладка FIFO по фактическому `GHWCFG3.dfifodepth = 200` слов:
+  RX 80 слов + EP0/IN1..IN4 по 16 слов = 160 слов; `GDFIFOCFG = 200`;
+- до 4 IN + 4 OUT эндпоинтов помимо EP0; поддерживаются bulk и interrupt;
+- non-control IN — не более одного пакета (`len <= max_packet`); флаг
+  `NYAUSB_XFER_ZLP` реализован отдельной zero-length фазой;
+- OUT — до 1023 пакетов, multi-packet;
+- EP0: после `SETUP_DONE` OUT-направление переводится в NAK-состояние
+  (`ep0_out_dormant()`), чтобы DWC2 не принял data stage раньше, чем задача
+  разберёт SETUP; SETUP перевзводится после завершения control-трансфера
+  (status IN/OUT) или через stall-состояние с `SUPCNT=3`;
+- `set_address_prepare()` записывает `DCFG.devaddr` до status IN;
+- события из ISR складываются в кольцевую очередь (64 записи, `portMUX`);
+- прерывание — `ETS_USB_INTR_SOURCE` через `esp_intr_alloc`.
+
+Ограничения: только Full Speed; нет ISO/remote wakeup; IN ≤ одного пакета;
+вместо DMA — копирование через FIFO; `nyausb_backend_esp32s3_get_debug()`
+даёт снимок счётчиков/регистров для диагностики.
+
+Проверено на железе (ESP32-S3, PlatformIO + ESP-IDF 5.5.0):
+
+- Windows перечисляет CDC-устройство `1209:0001` через `usbser.sys`;
+  эхо 13/64/100/300 байт проходит;
+- conformance-устройство `1209:0002` перечисляется (Windows видит
+  `nyausb conformance`, строки, конфигурацию), но для vendor-интерфейса
+  нужен WinUSB/libusb-драйвер (без него — `CM_PROB_FAILED_INSTALL`);
+  после установки драйвера запускается `tools/host/conformance_usb.py`.
+
+Сборка/прошивка: PlatformIO (`pio run -e esp32s3 -t upload` в каталоге
+проекта; UART-порт платы CH343 — COM45, скорость 115200).
 
 ### STM32F4 (DWC2)
 

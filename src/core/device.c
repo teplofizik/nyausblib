@@ -462,6 +462,10 @@ static void standard_device_request(nyausb_device_t *dev)
         }
         dev->ep0_set_address_pending = 1u;
         dev->ep0_set_address_value = (uint8_t)s->wValue;
+        if (dev->backend.ops->set_address_prepare != NULL) {
+            dev->backend.ops->set_address_prepare(dev->backend.ctx,
+                                                  dev->ep0_set_address_value);
+        }
         if (ep0_start_status_in(dev) != NYAUSB_OK) {
             dev->ep0_set_address_pending = 0u;
         }

@@ -283,7 +283,11 @@ control-трансфер»:
   меньше `wLength`);
 - завершение data stage по короткому пакету или достижению `wLength`;
 - направление status stage;
-- `SET_ADDRESS` применяется бэкендом только после успешного status stage;
+- `SET_ADDRESS`: состояние адреса в ядре меняется после успешного status
+  stage. Бэкенду адрес сообщается дважды: опциональный
+  `set_address_prepare()` до status stage (контроллеры вроде DWC2 должны
+  применять его заранее, иначе следующий SETUP по новому адресу теряется) и
+  `set_address()` после status stage;
 - новый `SETUP` всегда прерывает предыдущий control-трансфер и сбрасывает его
   состояние.
 
@@ -491,6 +495,7 @@ nyausb_status_t (*ep0_status_in)(void *ctx);
 nyausb_status_t (*ep0_status_out)(void *ctx);
 void            (*ep0_stall)(void *ctx);
 void            (*set_address)(void *ctx, uint8_t addr);
+void            (*set_address_prepare)(void *ctx, uint8_t addr); /* опционально */
 ```
 
 `info` сообщает capabilities и размер пакета EP0 (8/16/32/64). В MVP
@@ -501,9 +506,10 @@ void            (*set_address)(void *ctx, uint8_t addr);
 Требования к контракту:
 
 - **Никаких стандартных запросов внутри бэкенда.** `SET_ADDRESS` применяется
-  только по команде `backend_set_address()` после успешного status stage.
-  Если контроллер (например, DWC2) применяет адрес по-своему, это внутренняя
-  деталь бэкенда.
+  по команде ядра: `set_address_prepare()` (если задан) — до status stage,
+  `set_address()` — после успешного status stage. Контроллеры вроде DWC2
+  обязаны защёлкнуть новый адрес до status-пакета, иначе следующая транзакция
+  хоста по новому адресу будет потеряна.
 - **Никаких адресов эндпоинтов, зашитых в ядро или функции.** Адрес выдаёт
   бэкенд. В MVP builder требует уникальный адрес для каждого endpoint
   дескриптора; переиспользование адреса между взаимоисключающими alt setting
@@ -777,9 +783,16 @@ docs/               архитектура, ADR, портирование, фу�
    протокол проверки контроллера/бэкенда, не зависящий от HID/CDC/MSC.
    Хост-скрипт для реального ПК (`tools/host/conformance_usb.py`) добавлен,
    на железе будет проверен вместе с первым бэкендом.
-4. **Бэкенд ESP32-S3.**
-   DWC2-контроллер + SoC-обвязка, conformance-тест, smoke-тест CDC-ACM с
-   реальным ПК.
+4. **Бэкенд ESP32-S3 (реализован; CDC smoke-тест пройден на железе).**
+   DWC2-контроллер (slave mode, без DMA) + обвязка через `usb_new_phy`;
+   исходники в `port/soc/esp32s3/`, тестовые прошивки —
+   `tests/hardware/esp32s3/{conformance,cdc_acm}`. На реальном ESP32-S3
+   проверены перечисление в Windows и CDC-ACM эхо (13/64/100/300 байт).
+   Conformance-прошивка перечисляется как vendor-устройство `1209:0002`;
+   для запуска `conformance_usb.py` на Windows нужен WinUSB/libusb-драйвер
+   (встроенного драйвера для vendor-класса нет). Ограничения бэкенда:
+   только FS, без ISO, non-control IN не более одного пакета, 4 IN + 4 OUT
+   помимо EP0.
 5. **Бэкенд STM32F4 (DWC2).**
    Проверка, что общий DWC2-контроллерный код отделяется от SoC-обвязки.
 6. **Бэкенд STM32F1 (FSDEV).**
@@ -809,6 +822,10 @@ docs/               архитектура, ADR, портирование, фу�
   bmCapabilities = 0x02 (line coding/control line/Serial State), поэтому
   `SEND_BREAK` и comm features не рекламируются и завершаются STALL. См.
   [docs/functions/cdc_acm.md](functions/cdc_acm.md).
+- ESP32-S3: бэкенд работает в slave-режиме без DMA; non-control IN-трансфер
+  ограничен одним пакетом (до `max_packet`), ZLP поддерживается отдельной
+  фазой; OUT допускает до 1023 пакетов. Подробности и отладочный API —
+  в [docs/porting.md](porting.md).
 - Стратегия первого бэкенда ESP32-S3: собственный DWC2-драйвер или адаптер
   над DCD из TinyUSB как временная реализация.
 - Форма ISO-расширения контракта (после появления Audio).
