@@ -288,10 +288,35 @@ pyusb). Прошивка должна собрать устройство с `ny
 Сборка/прошивка: PlatformIO (`pio run -e esp32s3 -t upload` в каталоге
 проекта; UART-порт платы CH343 — COM45, скорость 115200).
 
-### STM32F4 (DWC2)
+Примечание: после выделения общего DWC2-ядра ESP32-S3-файл
+`nyausb_backend_esp32s3.c` содержит только SoC-обвязку (PHY, pull-up,
+IRQ, критические секции); логика контроллера находится в
+`port/controller/dwc2/nyausb_dwc2.c`.
 
-- Тот же контроллерный IP, что у ESP32-S3; отличается обвязка (часы, PHY,
-  IRQ, размеры FIFO) и требования к выравниванию/кэшу при использовании DMA.
+### STM32F4 (DWC2) — реализовано для OTG FS (STM32F411)
+
+Общий контроллерный код: `port/controller/dwc2/nyausb_dwc2.[ch]`. SoC-обвязка:
+`port/soc/stm32f4/nyausb_backend_stm32f4.[ch]`, тестовая прошивка —
+`tests/hardware/stm32f4/conformance`.
+
+- Общий DWC2-слой не зависит от вендорских заголовков: регистры и битовые
+  поля описаны в `nyausb_dwc2.c`. SoC-порт передаёт базу регистров, размеры
+  FIFO, TRDT, признак `GDFIFOCFG`, хуки PHY/подключения и критические секции.
+  ESP32-S3 и STM32F4 используют один и тот же код DWC2.
+- STM32F4-обвязка использует CMSIS (`stm32f4xx.h`): GPIOA/OTG FS clock,
+  PA11/PA12 AF10, `GCCFG` (PWRDWN, NOVBUSSENS, без VBUS sensing), NVIC
+  `OTG_FS_IRQn`; `OTG_FS_IRQHandler` вызывает `nyausb_dwc2_isr()`.
+- STM32F411, HCLK 96 МГц (HSE 25 МГц, SYSCLK 96 МГц, USB 48 МГц):
+  `fifo_total_words=320`, `rx=80`, `tx=16` (всего 160 слов), `trdt=6`,
+  `has_gdfifocfg=0`.
+- Критические секции — сохранение/восстановление PRIMASK. Приложение настраивает
+  PLL/часы до `nyausb_init()`. При использовании HAL нужно определить
+  `SysTick_Handler` с `HAL_IncTick()`: иначе weak-обработчик из startup
+  зацикливается после первого тика и main не доходит до USB-событий.
+- Сборка: CMake + `arm-none-eabi-gcc`, `STM32F4_CUBE_DIR` указывает на проект
+  с HAL/CMSIS (проверено на `stm32f411-usb-audio`).
+- Проверено на STM32F411CEU6: устройство `1209:0002` (`STM32F4-CONF`)
+  перечисляется, `tools/host/conformance_usb.py` проходит 9/9.
 
 ### STM32F1 (FSDEV)
 

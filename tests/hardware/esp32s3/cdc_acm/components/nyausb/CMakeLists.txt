@@ -9,9 +9,11 @@ idf_component_register(
         "${NYAUSB_ROOT}/src/core/endpoint.c"
         "${NYAUSB_ROOT}/src/core/rom.c"
         "${NYAUSB_ROOT}/src/functions/cdc_acm/cdc_acm.c"
+        "${NYAUSB_ROOT}/port/controller/dwc2/nyausb_dwc2.c"
         "${NYAUSB_ROOT}/port/soc/esp32s3/nyausb_backend_esp32s3.c"
     INCLUDE_DIRS
         "${NYAUSB_ROOT}/include"
+        "${NYAUSB_ROOT}/port/controller/dwc2"
         "${NYAUSB_ROOT}/port/soc/esp32s3"
     REQUIRES
         usb

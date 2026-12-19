@@ -794,8 +794,11 @@ docs/               архитектура, ADR, портирование, фу�
    DISCARD_RX, halt/clear OUT и IN, периодический interrupt IN по SOF).
    Ограничения бэкенда: только FS, без ISO, non-control IN не более одного
    пакета, 4 IN + 4 OUT помимо EP0.
-5. **Бэкенд STM32F4 (DWC2).**
-   Проверка, что общий DWC2-контроллерный код отделяется от SoC-обвязки.
+5. **Бэкенд STM32F4 (DWC2) (реализован; conformance 9/9 на STM32F411).**
+   Общий контроллерный код вынесен в `port/controller/dwc2/`; SoC-обвязка
+   STM32F4 — в `port/soc/stm32f4/` (CMSIS, PA11/PA12 AF10, OTG_FS clock/IRQ,
+   GCCFG, TRDT=6, FIFO 80+5×16 при 320 словах). Тестовая прошивка —
+   `tests/hardware/stm32f4/conformance`.
 6. **Бэкенд STM32F1 (FSDEV).**
    Проверка независимости ядра от модели DWC2.
 7. **Дальше:**

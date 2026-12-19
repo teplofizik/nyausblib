@@ -19,7 +19,9 @@
 - бэкенд ESP32-S3 (DWC2, full-speed device): на реальном железе проверены
   перечисление и CDC-ACM эхо (13/64/100/300 байт), а также полный
   conformance-набор (9/9 сценариев) через vendor-устройство `1209:0002`;
-- остальные аппаратные бэкенды (STM32F4/F1, AVR, WCH32) и функции (`hid`,
+- общий контроллерный DWC2-слой (`port/controller/dwc2/`) и бэкенд STM32F4
+  (`port/soc/stm32f4/`): на STM32F411CEU6 conformance-набор проходит 9/9;
+- остальные аппаратные бэкенды (STM32F1, AVR, WCH32) и функции (`hid`,
   `msc`, `midi`, `audio`, ...) ещё не реализованы.
 
 ## Документация
@@ -98,8 +100,10 @@ src/functions/       переносимые USB-функции (пока cdc_acm
 tests/host/          тесты логики на ПК (nyausb.host, nyausb.cdc_acm, nyausb.conformance)
 tests/host/support/  mock_backend, vhost, тестовая vendor-функция
 tests/conformance/   conformance_device.[ch] для проверки бэкендов
-tests/hardware/      PlatformIO-прошивки: esp32s3/conformance и esp32s3/cdc_acm
-port/soc/esp32s3/    бэкенд ESP32-S3 (DWC2, USB OTG FS device)
+tests/hardware/      прошивки: esp32s3/{conformance,cdc_acm}, stm32f4/conformance
+port/controller/dwc2/ общий контроллерный слой Synopsys DWC2 (slave, без DMA)
+port/soc/esp32s3/    SoC-обвязка ESP32-S3
+port/soc/stm32f4/    SoC-обвязка STM32F4 (CMSIS, OTG FS)
 tools/host/          conformance_usb.py (pyusb) для проверки на реальном ПК
 docs/                архитектура, ADR, портирование, описание функций
 ```
@@ -134,7 +138,23 @@ python tools/host/conformance_usb.py --vid 0x1209 --pid 0x0002
 
 На ESP32-S3 скрипт проходит 9/9 сценариев.
 
-Подробности по бэкенду, раскладке FIFO и ограничениям — в
+### STM32F4 (STM32F411, OTG FS)
+
+```sh
+cmake -S tests/hardware/stm32f4/conformance -B build-stm32f4 -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE=$PWD/tests/hardware/stm32f4/conformance/cmake/gcc-arm-none-eabi.cmake \
+  -DSTM32F4_CUBE_DIR=<path-to-stm32f411-usb-audio>
+cmake --build build-stm32f4
+st-flash --reset write build-stm32f4/nyausb_stm32f4_conformance.bin 0x08000000
+```
+
+Прошивка рассчитана на STM32F411 с HSE 25 МГц (SYSCLK 96 МГц, USB 48 МГц).
+При использовании HAL приложение должно определить `SysTick_Handler`
+(вызывающий `HAL_IncTick()`), иначе `HAL_Init()` включит SysTick и попадёт в
+стандартный бесконечный обработчик. После прошивки устройство появляется как
+`1209:0002` (`STM32F4-CONF`) и проходит тот же `conformance_usb.py` (9/9).
+
+Подробности по бэкендам, раскладке FIFO и ограничениям — в
 [docs/porting.md](docs/porting.md).
 
 Планируемые каталоги:
