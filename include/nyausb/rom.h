@@ -23,6 +23,14 @@ typedef struct nyausb_rom {
 /* Wraps linearly addressable memory (RAM or memory-mapped flash). */
 nyausb_rom_t nyausb_rom_ram(const void *data, uint16_t size);
 
+#if defined(__AVR__)
+/*
+ * Wraps AVR flash memory (PROGMEM). Reads through pgm_read_byte(), so the
+ * data pointer must point into the flash address space.
+ */
+nyausb_rom_t nyausb_rom_progmem(const void *data, uint16_t size);
+#endif
+
 /* An empty source (size == 0, read == NULL). */
 nyausb_rom_t nyausb_rom_empty(void);
 

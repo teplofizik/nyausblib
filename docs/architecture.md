@@ -800,12 +800,22 @@ docs/               архитектура, ADR, портирование, фу�
    GCCFG, TRDT=6, FIFO 80+5×16 при 320 словах). Тестовая прошивка —
    `tests/hardware/stm32f4/conformance` (9/9) и `tests/hardware/stm32f4/cdc_acm`
    (CDC-эхо 13/64/100/300 байт).
-6. **Бэкенд STM32F1 (FSDEV).**
+6. **Бэкенд AVR (ATmega32U4) (реализован; conformance 9/9, CDC 4/4).**
+   Контроллерный слой `port/controller/avr_usb/` (single-bank, FIFO
+   обрабатывается в task-контексте, ISR только собирает события), SoC-обвязка
+   `port/soc/atmega32u4/` (PLL 48 МГц, `USB_GEN_vect`/`USB_COM_vect`,
+   критические секции SREG). Прошивки —
+   `tests/hardware/avr/{conformance,cdc_acm}` (сборка CMake + `avr-gcc`,
+   прошивка через Caterina/avrdude скриптом `tests/hardware/avr/upload.py`).
+   Для AVR добавлен `nyausb_rom_progmem()` (flash через `PROGMEM`).
+   Проверено: OUT NAK-backpressure (банк держится занятым до следующего
+   `ep_read`), ZLP, halt/clear, SOF/interrupt IN.
+7. **Бэкенд STM32F1 (FSDEV).**
    Проверка независимости ядра от модели DWC2.
-7. **Дальше:**
+8. **Дальше:**
    HID, MIDI, MSC, Audio UAC1 (с ISO-расширением), network, AVRISP как сервис,
-   составные устройства; AVR и WCH32 — после стабилизации контракта и
-   появления SoC-обвязки.
+   составные устройства; WCH32 — после стабилизации контракта и появления
+   SoC-обвязки.
 
 Критерий готовности функции: вся протокольная логика покрыта host-тестами;
 на каждом новом бэкенде выполняются только conformance и smoke-тесты.

@@ -22,7 +22,10 @@
 - общий контроллерный DWC2-слой (`port/controller/dwc2/`) и бэкенд STM32F4
   (`port/soc/stm32f4/`): на STM32F411CEU6 conformance-набор проходит 9/9,
   CDC-эхо 13/64/100/300 байт работает;
-- остальные аппаратные бэкенды (STM32F1, AVR, WCH32) и функции (`hid`,
+- бэкенд AVR (ATmega32U4, Arduino Pro Micro 16 МГц): на реальном железе
+  conformance-набор проходит 9/9, CDC-эхо 13/64/100/300 байт работает,
+  вход в загрузчик по 1200 bps touch проверен;
+- остальные аппаратные бэкенды (STM32F1, WCH32) и функции (`hid`,
   `msc`, `midi`, `audio`, ...) ещё не реализованы.
 
 ## Документация
@@ -101,10 +104,12 @@ src/functions/       переносимые USB-функции (пока cdc_acm
 tests/host/          тесты логики на ПК (nyausb.host, nyausb.cdc_acm, nyausb.conformance)
 tests/host/support/  mock_backend, vhost, тестовая vendor-функция
 tests/conformance/   conformance_device.[ch] для проверки бэкендов
-tests/hardware/      прошивки: esp32s3/{conformance,cdc_acm}, stm32f4/{conformance,cdc_acm}
+tests/hardware/      прошивки: esp32s3/{conformance,cdc_acm}, stm32f4/{conformance,cdc_acm}, avr/{conformance,cdc_acm}
 port/controller/dwc2/ общий контроллерный слой Synopsys DWC2 (slave, без DMA)
+port/controller/avr_usb/ контроллерный слой AVR USB (single-bank, polling FIFO)
 port/soc/esp32s3/    SoC-обвязка ESP32-S3
 port/soc/stm32f4/    SoC-обвязка STM32F4 (CMSIS, OTG FS)
+port/soc/atmega32u4/ SoC-обвязка ATmega32U4 (PLL 48 МГц, USB_GEN/USB_COM)
 tools/host/          conformance_usb.py (pyusb), cdc_echo.py (pyserial) для проверки на ПК
 docs/                архитектура, ADR, портирование, описание функций
 ```
@@ -158,6 +163,38 @@ CDC-эхо (`1209:0001`): тот же рецепт с каталогом `tests/
 (вызывающий `HAL_IncTick()`), иначе `HAL_Init()` включит SysTick и попадёт в
 стандартный бесконечный обработчик. После прошивки устройство появляется как
 `1209:0002` (`STM32F4-CONF`) и проходит тот же `conformance_usb.py` (9/9).
+
+### AVR (ATmega32U4, Arduino Pro Micro 16 МГц)
+
+Сборка без Arduino core (его USB ISR конфликтуют с бэкендом), CMake +
+`avr-gcc` из PlatformIO (`toolchain-atmelavr/bin`):
+
+```sh
+cmake -S tests/hardware/avr/cdc_acm -B build-avr-cdc -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE=$PWD/tests/hardware/avr/cmake/avr-gcc.cmake \
+  -DAVR_GCC_DIR=$HOME/.platformio/packages/toolchain-atmelavr/bin
+cmake --build build-avr-cdc
+```
+
+Прошивка через штатный USB-загрузчик Caterina (отдельный отладчик/ISP не
+нужен): `tests/hardware/avr/upload.py` делает 1200 bps touch CDC-прошивки
+(или шлёт vendor-запрос `0x0A` conformance-прошивке), находит порт
+загрузчика и запускает `avrdude -c avr109`:
+
+```sh
+python tests/hardware/avr/upload.py \
+  --hex "%LOCALAPPDATA%/Temp/nyausb-avr-cdc-build/nyausb_atmega32u4_cdc_acm.hex"
+python tools/host/cdc_echo.py --vid 0x1209 --pid 0x0001
+```
+
+Conformance-прошивка (`tests/hardware/avr/conformance`, `1209:0002`,
+`ATMEGA32U4-CONF`) проходит `tools/host/conformance_usb.py` 9/9. Для строк
+используется `nyausb_rom_progmem()` (чтение flash через `pgm_read_byte`).
+Для conformance-прошивки на ATmega32U4 RAM плотная (~1.9 КБ из 2.5 КБ),
+поэтому в `CMakeLists.txt` уменьшены лимиты ядра (`CONFIG_DESC_MAX=64` и др.);
+для CDC-прошивки используется ~1.1 КБ RAM.
+Вход в загрузчик доступен также через необязательный
+`nyausb_atmega32u4_arm_bootloader_reset()` из callback-а CDC.
 
 Подробности по бэкендам, раскладке FIFO и ограничениям — в
 [docs/porting.md](docs/porting.md).

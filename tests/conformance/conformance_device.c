@@ -227,6 +227,12 @@ static nyausb_status_t conf_control(nyausb_function_t *fn,
     case NYAUSB_CONFORMANCE_REQ_REJECT_DATA:
         return nyausb_ctl_receive(ctl, conf->ctrl_rx,
                                   (uint16_t)sizeof(conf->ctrl_rx));
+    case NYAUSB_CONFORMANCE_REQ_BOOTLOADER:
+        if (ctl->setup.wLength != 0u || conf->bootloader_hook == NULL) {
+            return NYAUSB_ERR_STALL;
+        }
+        conf->bootloader_hook(conf->bootloader_user);
+        return NYAUSB_OK;
     default:
         return NYAUSB_ERR_STALL;
     }

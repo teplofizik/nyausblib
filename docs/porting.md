@@ -161,6 +161,7 @@
 | `0x07` | `SET_MODE` | без данных | установить `mode = wValue & 0x0003` |
 | `0x08` | `GET_INFO` | IN | 16-байтная статистика |
 | `0x09` | `REJECT_DATA` | OUT | принять data stage, затем STALL в `control_data` |
+| `0x0A` | `BOOTLOADER` | без данных | необязательный hook `bootloader_hook` (вход в загрузчик); без hook — STALL |
 
 Шаблон: `pattern(i) = (uint8_t)((i * 13 + 0x5A) & 0xFF)`, `i = 0..N-1`.
 
@@ -242,7 +243,7 @@ pyusb). Прошивка должна собрать устройство с `ny
 `tools/host/cdc_echo.py` (Python + pyserial). Он находит COM-порт по
 VID/PID (`--vid 0x1209 --pid 0x0001`) или принимает `--port`, отправляет
 шаблоны 13/64/100/300 байт (`--sizes`) и сверяет эхо. Возвращает ненулевой
-код при расхождении. Проверено на ESP32-S3 и STM32F411.
+код при расхождении. Проверено на ESP32-S3, STM32F411 и ATmega32U4.
 
 ## 5. Особенности платформ
 
@@ -334,16 +335,47 @@ IRQ, критические секции); логика контроллера �
 - Хорошая проверка того, что ядро не зависит от DWC2-подобной модели:
   эндпоинты и буферы распределяются иначе.
 
-### AVR (ATmega32U4, AT90USB и аналоги)
+### AVR (ATmega32U4) — реализовано (Arduino Pro Micro 16 МГц)
 
-- 8-битный MCU, 16-битные указатели/`size_t`, мало RAM; нет ISO.
-- Flash не линейно адресуемый: константы передаются через `nyausb_rom_t`
-  (для AVR нужен helper поверх `PROGMEM`).
-- В бэкенде нельзя держать большие очереди: использовать pull-модель событий
-  и минимальные статические буферы.
-- Для conformance-прошивки на AVR может не хватить RAM (кольцо 512 байт +
-  control-буферы 512 байт); это тестовый инструмент, а не требование к
-  библиотеке.
+Контроллерный слой: `port/controller/avr_usb/nyausb_avr_usb.[ch]`.
+SoC-обвязка: `port/soc/atmega32u4/nyausb_backend_atmega32u4.[ch]`.
+Прошивки: `tests/hardware/avr/conformance` и `tests/hardware/avr/cdc_acm`
+(CMake + `avr-gcc`, без Arduino core — его `USBCore.cpp` определяет свои
+`USB_GEN_vect`/`USB_COM_vect` и конфликтует с бэкендом).
+
+- 8-битный MCU, 16-битные указатели/`size_t`; RAM 2.5 КБ, поэтому лимиты ядра
+  уменьшены через compile definitions: `MAX_FUNCTIONS=1`, `MAX_ENDPOINTS=4/3`,
+  `MAX_INTERFACES=2/1`, `CONFIG_DESC_MAX=128/64`, CDC-буферы по 64.
+  CDC-прошивка занимает ~1.1 КБ RAM (1060 bss + 66 data), conformance —
+  ~1.9 КБ (1867 bss + 78 data) из-за буферов самого тестового девайса.
+- Строки и прочие константы во flash передаются через `nyausb_rom_progmem()`
+  (добавлен в `rom.[ch]` под `__AVR__`, читает через `pgm_read_byte`).
+- AVR USB: 6 эндпоинтов помимо EP0, каждый только IN или только OUT,
+  single-bank; EP0 — control 64. Конфигурация эндпоинтов при добавлении/
+  удалении пересобирает выделение памяти в порядке номеров (как в LUFA).
+- FIFO обслуживается в task-контексте (`poll_event`): ISR только читает SETUP
+  (`USB_COM_vect`) и общие события (`USB_GEN_vect`: reset, SOF, suspend,
+  wakeup) и кладёт их в компактную очередь; ядро из ISR не вызывается.
+- IN: один пакет (<= max_packet) + опциональный ZLP, как в DWC2. OUT:
+  поддерживается multi-packet до `ep_read` буфера; после завершения OUT-пакета
+  банк остаётся занятым (`RXOUTI` не сбрасывается) до следующего
+  `nyausb_ep_read`, что даёт корректный NAK (backpressure) на AVR.
+- CLOCK: HSE 16 МГц (Pro Micro) → PLL 48 МГц (`PINDIV`, `PLLE`, `PLOCK`),
+  `UHWCON.UVREGE`, `USBCON.USBE/FRZCLK/OTGPADE`; attach/detach через
+  `UDCON.DETACH`. Критические секции — сохранение/восстановление `SREG`.
+- Прошивка через штатный Caterina/Arduino Micro USB-загрузчик (отдельный
+  ISP/отладчик не нужен): `tests/hardware/avr/upload.py` делает 1200 bps touch
+  CDC-прошивки (или vendor-запрос `0x0A` conformance-прошивке, если задан
+  `bootloader_hook`), находит порт загрузчика `VID_2341&PID_0037` и запускает
+  `avrdude -c avr109 -p atmega32u4`. Загрузчик живёт ~8 секунд после сброса;
+  если окно истекло, нужен физический RST/переподключение.
+- Проверено на Arduino Pro Micro (ATmega32U4, 16 МГц): CDC-эхо
+  13/64/100/300 байт (`tools/host/cdc_echo.py`) — 4/4; conformance-устройство
+  `1209:0002` (`ATMEGA32U4-CONF`) проходит `tools/host/conformance_usb.py`
+  9/9, включая backpressure, halt/clear OUT/IN и периодический interrupt IN
+  по SOF. Переход в загрузчик по 1200 bps touch проверен на CDC-прошивке,
+  через vendor-запрос `0x0A` — на conformance-прошивке.
+- ISO на AVR не поддерживается (как и в остальных текущих бэкендах).
 
 ### WCH32 (CH32V/CH32F)
 

@@ -56,6 +56,7 @@
 #define NYAUSB_CONFORMANCE_REQ_SET_MODE 0x07u
 #define NYAUSB_CONFORMANCE_REQ_GET_INFO 0x08u
 #define NYAUSB_CONFORMANCE_REQ_REJECT_DATA 0x09u
+#define NYAUSB_CONFORMANCE_REQ_BOOTLOADER 0x0Au /* optional hook, no data */
 
 #define NYAUSB_CONFORMANCE_MODE_DISCARD_RX 0x0001u
 #define NYAUSB_CONFORMANCE_MODE_PERIODIC_INT 0x0002u
@@ -71,9 +72,18 @@ static inline uint8_t nyausb_conformance_pattern(uint16_t index)
     return (uint8_t)(((uint32_t)index * 13u + 0x5Au) & 0xFFu);
 }
 
+typedef void (*nyausb_conformance_hook_fn)(void *user);
+
 typedef struct nyausb_conformance {
     /* Function instance passed to nyausb_init(): &conf->function. */
     nyausb_function_t function;
+
+    /*
+     * Optional hardware-test hook: called on vendor request 0x0A with no
+     * data stage (used by firmware to enter a bootloader). NULL = STALL.
+     */
+    nyausb_conformance_hook_fn bootloader_hook;
+    void *bootloader_user;
 
     /* internal */
     uint8_t interface;
