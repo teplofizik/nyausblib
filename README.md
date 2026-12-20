@@ -16,6 +16,9 @@
 - функция HID (`nyausb::hid`): generic/boot HID с interrupt IN/OUT,
   report descriptor из ROM, class-запросы, `GET_REPORT`/`SET_REPORT`;
   host-тесты `nyausb.hid` и hardware smoke на ESP32-S3 (`1209:0004`);
+- функция MSC (`nyausb::msc`): Bulk-Only Transport + SCSI-подмножество для
+  блочного устройства (INQUIRY, READ/WRITE(10), READ CAPACITY, REQUEST SENSE,
+  MODE SENSE, TEST UNIT READY и др.), host-тесты `nyausb.msc`;
 - виртуальный бэкенд/хост и host-тесты логики на ПК;
 - conformance-девайс для проверки бэкендов/контроллеров и хост-скрипт для
   реального ПК;
@@ -35,8 +38,8 @@
   CH32V307 (`port/soc/wch32v307/`): на CH32V307 conformance-набор проходит
   9/9, CDC-эхо 13/64/100/300 байт работает;
 - все запланированные аппаратные бэкенды (ESP32-S3, STM32F4, AVR, STM32F1,
-  WCH32V307) реализованы и проверены; из функций готовы CDC-ACM и HID,
-  следующие (`msc`, `midi`, `audio`, ...) ещё не реализованы.
+  WCH32V307) реализованы и проверены; из функций готовы CDC-ACM, HID и MSC
+  (host-тесты), следующие (`midi`, `audio`, ...) ещё не реализованы.
 
 ## Документация
 
@@ -90,6 +93,7 @@ target_link_libraries(app PRIVATE
 | `nyausb::core` | Переносимое ядро USB-устройства |
 | `nyausb::cdc_acm` | Функция CDC-ACM (виртуальный COM-порт) |
 | `nyausb::hid` | Функция HID (клавиатура/мышь/произвольный HID) |
+| `nyausb::msc` | Функция Mass Storage (BOT + SCSI, блочное устройство) |
 | `nyausb::test_support` | Виртуальный бэкенд, хост и тестовая функция (только для host-тестов) |
 | `nyausb::conformance_device` | Vendor-функция для проверки бэкенда/контроллера (тестовые прошивки и host-тесты) |
 
@@ -115,7 +119,7 @@ definitions или собственным заголовком через CMake-
 include/nyausb/      публичные заголовки: устройство, функции, бэкенд, ROM, контроль
 src/core/            переносимое ядро устройства
 src/functions/       переносимые USB-функции (cdc_acm, hid)
-tests/host/          тесты логики на ПК (nyausb.host, nyausb.cdc_acm, nyausb.conformance, nyausb.hid)
+tests/host/          тесты логики на ПК (nyausb.host, nyausb.cdc_acm, nyausb.conformance, nyausb.hid, nyausb.msc)
 tests/host/support/  mock_backend, vhost, тестовая vendor-функция
 tests/conformance/   conformance_device.[ch] для проверки бэкендов
 tests/hardware/      прошивки: esp32s3/, stm32f4/, stm32f1/, avr/, wch32v307/ (conformance, cdc_acm, esp32s3/hid)

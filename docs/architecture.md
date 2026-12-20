@@ -788,6 +788,16 @@ docs/               архитектура, ADR, портирование, фу�
    (`tests/hardware/esp32s3/hid`, `1209:0004`): feature GET/SET и эхо
    OUT→IN через Windows HID API (`tools/host/hid_smoke.py`) — 0 ошибок.
    Описание — в [docs/functions/hid.md](functions/hid.md).
+
+   **MSC (выполнено, host-тесты):** `src/functions/msc/msc.c`,
+   `include/nyausb/msc.h`. BOT CBW/Data/CSW, bulk IN/OUT, SCSI-подмножество
+   (TEST UNIT READY, REQUEST SENSE, INQUIRY, READ CAPACITY, READ/WRITE(10),
+   MODE SENSE, VERIFY, SYNCHRONIZE CACHE, REPORT LUNS и др.), разбиение
+   трансферов на 64-байтные пакеты, ZLP/residue, drain OUT при ошибках,
+   GET_MAX_LUN/BULK_ONLY_MASS_STORAGE_RESET. Блочное устройство — через
+   колбэки `read/write/ready/flush` без 512-байтного буфера в функции.
+   Host-тесты `nyausb.msc` (4 сценария). Hardware smoke — отложен до
+   пакетной проверки протоколов на остальных платах.
 3. **Conformance-набор бэкенда (выполнено для виртуального хоста).**
    `tests/conformance/conformance_device.c` + `tests/host/test_conformance.c`:
    протокол проверки контроллера/бэкенда, не зависящий от HID/CDC/MSC.
@@ -848,8 +858,9 @@ docs/               архитектура, ADR, портирование, фу�
    conformance 9/9, CDC-эхо 4/4; USBFS-порт подключается отдельным кабелем
    от WCH-Link.
 9. **Дальше:**
-   MSC, MIDI, Audio UAC1 (с ISO-расширением), network, AVRISP как сервис,
-   составные устройства.
+   MIDI, Audio UAC1 (с ISO-расширением), network, AVRISP как сервис,
+   составные устройства; затем пакетная проверка протоколов на остальных
+   бэкендах.
 
 Критерий готовности функции: вся протокольная логика покрыта host-тестами;
 на каждом новом бэкенде выполняются только conformance и smoke-тесты.

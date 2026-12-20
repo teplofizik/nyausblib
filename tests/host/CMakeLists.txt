@@ -52,3 +52,14 @@ set_target_properties(nyausb_hid_tests PROPERTIES C_EXTENSIONS OFF)
 nyausb_enable_warnings(nyausb_hid_tests)
 
 add_test(NAME nyausb.hid COMMAND nyausb_hid_tests)
+
+add_executable(nyausb_msc_tests test_msc.c)
+target_link_libraries(nyausb_msc_tests PRIVATE
+    nyausb::test_support
+    nyausb::msc
+    nyausb::core
+)
+set_target_properties(nyausb_msc_tests PROPERTIES C_EXTENSIONS OFF)
+nyausb_enable_warnings(nyausb_msc_tests)
+
+add_test(NAME nyausb.msc COMMAND nyausb_msc_tests)

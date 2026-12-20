@@ -17,5 +17,6 @@
 #include "nyausb/device.h"
 #include "nyausb/cdc_acm.h"
 #include "nyausb/hid.h"
+#include "nyausb/msc.h"
 
 #endif /* NYAUSB_H */

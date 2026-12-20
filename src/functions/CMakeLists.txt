@@ -23,3 +23,16 @@ set_target_properties(nyausb_hid PROPERTIES
     OUTPUT_NAME nyausb_hid
 )
 nyausb_enable_warnings(nyausb_hid)
+
+add_library(nyausb_msc STATIC
+    msc/msc.c
+)
+add_library(nyausb::msc ALIAS nyausb_msc)
+
+target_link_libraries(nyausb_msc PUBLIC nyausb::core)
+target_compile_features(nyausb_msc PUBLIC c_std_11)
+set_target_properties(nyausb_msc PROPERTIES
+    C_EXTENSIONS OFF
+    OUTPUT_NAME nyausb_msc
+)
+nyausb_enable_warnings(nyausb_msc)
