@@ -21,5 +21,6 @@
 #include "nyausb/midi.h"
 #include "nyausb/avrisp.h"
 #include "nyausb/audio.h"
+#include "nyausb/rndis.h"
 
 #endif /* NYAUSB_H */

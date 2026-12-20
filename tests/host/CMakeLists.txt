@@ -81,3 +81,9 @@ target_link_libraries(nyausb_audio_tests PRIVATE nyausb::test_support nyausb::au
 set_target_properties(nyausb_audio_tests PROPERTIES C_EXTENSIONS OFF)
 nyausb_enable_warnings(nyausb_audio_tests)
 add_test(NAME nyausb.audio COMMAND nyausb_audio_tests)
+
+add_executable(nyausb_rndis_tests test_rndis.c)
+target_link_libraries(nyausb_rndis_tests PRIVATE nyausb::test_support nyausb::rndis nyausb::core)
+set_target_properties(nyausb_rndis_tests PROPERTIES C_EXTENSIONS OFF)
+nyausb_enable_warnings(nyausb_rndis_tests)
+add_test(NAME nyausb.rndis COMMAND nyausb_rndis_tests)

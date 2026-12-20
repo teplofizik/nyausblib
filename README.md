@@ -30,6 +30,9 @@
   hardware проверен на ESP32-S3 (`tests/hardware/esp32s3/audio`, `1209:0008`,
   I2S/STA339BWS + ADC-микрофон) и STM32F411 (`tests/hardware/stm32f4/audio`,
   `1209:0009`, I2S2/PCM5102A + I2S1/INMP441);
+- функция RNDIS (`nyausb::rndis`): Remote NDIS over USB (CDC control +
+  interrupt notification + bulk data), `REMOTE_NDIS_*` сообщения, OID
+  QUERY/SET, инкапсуляция Ethernet-кадров, host-тесты `nyausb.rndis`;
 - виртуальный бэкенд/хост и host-тесты логики на ПК;
 - conformance-девайс для проверки бэкендов/контроллеров и хост-скрипт для
   реального ПК;
@@ -62,6 +65,7 @@
 - [HID](docs/functions/hid.md)
 - [AVRISP mkII](docs/functions/avrisp.md)
 - [Audio UAC1](docs/functions/audio.md)
+- [RNDIS](docs/functions/rndis.md)
 
 ## Сборка и тесты на ПК
 
@@ -111,6 +115,7 @@ target_link_libraries(app PRIVATE
 | `nyausb::midi` | Функция USB MIDI 1.0 (bulk IN/OUT) |
 | `nyausb::avrisp` | Функция AVRISP mkII (V2 protocol, bulk IN/OUT) |
 | `nyausb::audio` | Функция USB Audio UAC1 (ISO playback/capture) |
+| `nyausb::rndis` | Функция RNDIS (USB Ethernet-адаптер) |
 | `nyausb::test_support` | Виртуальный бэкенд, хост и тестовая функция (только для host-тестов) |
 | `nyausb::conformance_device` | Vendor-функция для проверки бэкенда/контроллера (тестовые прошивки и host-тесты) |
 
@@ -137,8 +142,8 @@ definitions или собственным заголовком через CMake-
 ```text
 include/nyausb/      публичные заголовки: устройство, функции, бэкенд, ROM, контроль
 src/core/            переносимое ядро устройства
-src/functions/       переносимые USB-функции (cdc_acm, hid, msc, midi, avrisp, audio)
-tests/host/          тесты логики на ПК (nyausb.host, nyausb.cdc_acm, nyausb.conformance, nyausb.hid, nyausb.msc, nyausb.midi, nyausb.avrisp, nyausb.audio)
+src/functions/       переносимые USB-функции (cdc_acm, hid, msc, midi, avrisp, audio, rndis)
+tests/host/          тесты логики на ПК (nyausb.host, nyausb.cdc_acm, nyausb.conformance, nyausb.hid, nyausb.msc, nyausb.midi, nyausb.avrisp, nyausb.audio, nyausb.rndis)
 tests/host/support/  mock_backend, vhost, тестовая vendor-функция
 tests/conformance/   conformance_device.[ch] для проверки бэкендов
 tests/hardware/      прошивки: esp32s3/, stm32f4/, stm32f1/, avr/, wch32v307/ (conformance, cdc_acm, esp32s3/hid, esp32s3/audio, stm32f4/audio)
@@ -336,8 +341,8 @@ examples/            примеры приложений и плат
 
 ## Ближайшие шаги
 
-1. Функция network (RNDIS/ECM); затем пакетная hardware-проверка HID, MSC,
-   MIDI и AVRISP на всех платах; доводка Audio UAC1 (тонкая настройка
-   громкости/буферизации на ESP32-S3 и STM32F4).
+1. RNDIS на железе: ESP32-S3 (Wi-Fi/lwIP) и CH32V307 Evaluation Board
+   (Ethernet MAC/PHY); затем CDC-ECM как альтернативный режим; пакетная
+   hardware-проверка HID, MSC, MIDI и AVRISP на всех платах.
 2. Расширение матрицы плат и контроллеров (ESP32-S2/C3/C6, STM32F303/F401/F407,
    STM32WB55, AT32F403A, CY7C68013A, GR-SAKURA и др.).

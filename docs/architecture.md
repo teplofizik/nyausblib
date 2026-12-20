@@ -829,6 +829,15 @@ docs/               архитектура, ADR, портирование, фу�
    ESP32-S3 (`tests/hardware/esp32s3/audio`, `1209:0008`, I2S/STA339BWS +
    ADC-микрофон) и STM32F411 (`tests/hardware/stm32f4/audio`, `1209:0009`,
    I2S2/PCM5102A + I2S1/INMP441).
+
+   **RNDIS (выполнено, host-тесты):** `src/functions/rndis/rndis.c`,
+   `include/nyausb/rndis.h`. CDC control interface (class 0x02, subclass 0x02,
+   protocol 0xFF) + data interface (class 0x0A) с bulk IN/OUT 64 и
+   interrupt IN 8; RNDIS INITIALIZE/HALT/QUERY/SET/RESET/KEEPALIVE,
+   `RESPONSE_AVAILABLE` notification, OID QUERY/SET (MAC, link status,
+   packet filter и др.), инкапсуляция Ethernet-кадров в
+   `REMOTE_NDIS_PACKET_MSG`. Host-тесты `nyausb.rndis` (3 сценария).
+   Hardware-проверка (ESP32-S3 Wi-Fi + CH32V307 Ethernet) — следующий шаг.
 3. **Conformance-набор бэкенда (выполнено для виртуального хоста).**
    `tests/conformance/conformance_device.c` + `tests/host/test_conformance.c`:
    протокол проверки контроллера/бэкенда, не зависящий от HID/CDC/MSC.
