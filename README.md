@@ -26,7 +26,10 @@
   signature/osccal, chip erase, SPI multi), host-тесты `nyausb.avrisp`;
 - функция Audio UAC1 (`nyausb::audio`): AudioControl + AudioStreaming
   интерфейсы, ISO OUT playback и ISO IN capture (PCM 16 бит, 44.1/48 кГц),
-  sampling frequency, mute/volume, host-тесты `nyausb.audio`;
+  sampling frequency, mute/volume (−80…0 дБ), host-тесты `nyausb.audio`;
+  hardware проверен на ESP32-S3 (`tests/hardware/esp32s3/audio`, `1209:0008`,
+  I2S/STA339BWS + ADC-микрофон) и STM32F411 (`tests/hardware/stm32f4/audio`,
+  `1209:0009`, I2S2/PCM5102A + I2S1/INMP441);
 - виртуальный бэкенд/хост и host-тесты логики на ПК;
 - conformance-девайс для проверки бэкендов/контроллеров и хост-скрипт для
   реального ПК;
@@ -47,8 +50,8 @@
   9/9, CDC-эхо 13/64/100/300 байт работает;
 - все запланированные аппаратные бэкенды (ESP32-S3, STM32F4, AVR, STM32F1,
   WCH32V307) реализованы и проверены; из функций готовы CDC-ACM, HID, MSC,
-  MIDI, AVRISP и Audio UAC1 (host-тесты), `network` ещё не реализован;
-  ISO-эндпоинты в DWC2-бэкенде и hardware-проверка Audio — следующий шаг.
+  MIDI, AVRISP и Audio UAC1 (host-тесты + hardware на ESP32-S3/STM32F411),
+  `network` ещё не реализован; ISO-эндпоинты в DWC2 поддерживаются.
 
 ## Документация
 
@@ -138,7 +141,7 @@ src/functions/       переносимые USB-функции (cdc_acm, hid, ms
 tests/host/          тесты логики на ПК (nyausb.host, nyausb.cdc_acm, nyausb.conformance, nyausb.hid, nyausb.msc, nyausb.midi, nyausb.avrisp, nyausb.audio)
 tests/host/support/  mock_backend, vhost, тестовая vendor-функция
 tests/conformance/   conformance_device.[ch] для проверки бэкендов
-tests/hardware/      прошивки: esp32s3/, stm32f4/, stm32f1/, avr/, wch32v307/ (conformance, cdc_acm, esp32s3/hid)
+tests/hardware/      прошивки: esp32s3/, stm32f4/, stm32f1/, avr/, wch32v307/ (conformance, cdc_acm, esp32s3/hid, esp32s3/audio, stm32f4/audio)
 port/controller/dwc2/ общий контроллерный слой Synopsys DWC2 (slave, без DMA)
 port/controller/avr_usb/ контроллерный слой AVR USB (single-bank, polling FIFO)
 port/controller/stm32_usb_fs/ контроллерный слой STM32 USB FS (PMA + BTABLE)
@@ -333,8 +336,8 @@ examples/            примеры приложений и плат
 
 ## Ближайшие шаги
 
-1. ISO-эндпоинты в DWC2-бэкенде и hardware-проверка Audio UAC1 на
-   ESP32-S3 (microphone + STA339BWS speaker); функция network (RNDIS/ECM);
-   затем пакетная hardware-проверка HID, MSC, MIDI и AVRISP на всех платах.
+1. Функция network (RNDIS/ECM); затем пакетная hardware-проверка HID, MSC,
+   MIDI и AVRISP на всех платах; доводка Audio UAC1 (тонкая настройка
+   громкости/буферизации на ESP32-S3 и STM32F4).
 2. Расширение матрицы плат и контроллеров (ESP32-S2/C3/C6, STM32F303/F401/F407,
    STM32WB55, AT32F403A, CY7C68013A, GR-SAKURA и др.).

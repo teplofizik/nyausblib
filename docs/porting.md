@@ -273,13 +273,18 @@ class-запросом; это учтено в `nyausb::hid`.
 Реализация:
 
 - PHY и часы — через `usb_new_phy()` (OTG, internal PHY, device mode),
-  управление подключением — `USB_WRAP.otg_conf` (D+ pull-up) и
-  `DCTL.sftdiscon`;
+  управление подключением — только `DCTL.SDIS` (`hw_connect` не задаётся).
+  **Не переопределять** `USB_WRAP.otg_conf` (pad pulls) после
+  `usb_new_phy()`: на ESP32-S3 это вызывало периодические щелчки в
+  аудиотракте (I2S/STA339BWS);
 - DWC2 работает в **slave mode без DMA**: регистры через bitfields
   `USB_DWC`, данные — через FIFO (`USB0.fifo[...]`);
 - раскладка FIFO по фактическому `GHWCFG3.dfifodepth = 200` слов:
-  RX 80 слов + EP0/IN1..IN4 по 16 слов = 160 слов; `GDFIFOCFG = 200`;
-- до 4 IN + 4 OUT эндпоинтов помимо EP0; поддерживаются bulk и interrupt;
+  RX 80 слов, EP0 16 слов, IN1..IN4 по 16 слов; для ISO IN размер TX FIFO
+  динамически увеличивается под `max_packet` (например, 48 слов для
+  192-байтного пакета), `GDFIFOCFG = 200`;
+- до 4 IN + 4 OUT эндпоинтов помимо EP0; поддерживаются bulk, interrupt и
+  ISO (full-speed, один пакет на фрейм);
 - non-control IN — не более одного пакета (`len <= max_packet`); флаг
   `NYAUSB_XFER_ZLP` реализован отдельной zero-length фазой;
 - OUT — до 1023 пакетов, multi-packet;
@@ -291,9 +296,16 @@ class-запросом; это учтено в `nyausb::hid`.
 - события из ISR складываются в кольцевую очередь (64 записи, `portMUX`);
 - прерывание — `ETS_USB_INTR_SOURCE` через `esp_intr_alloc`.
 
-Ограничения: только Full Speed; нет ISO/remote wakeup; IN ≤ одного пакета;
+Ограничения: только Full Speed; нет remote wakeup; IN ≤ одного пакета;
 вместо DMA — копирование через FIFO; `nyausb_backend_esp32s3_get_debug()`
 даёт снимок счётчиков/регистров для диагностики.
+
+ISO в DWC2 (общий код для ESP32-S3 и STM32F4): в `DIEPTSIZ` для ISO IN
+выставляется `MC=1`, данные пишутся в TX FIFO после `EPENA`, для ISO IN/OUT
+при перевзводе выставляется чётность следующего фрейма (`SETEVENFR` /
+`SETODDFR`), обрабатывается NAK/underrun ISO IN. Прошивка Audio на
+ESP32-S3: `tests/hardware/esp32s3/audio` (`1209:0008`, playback stereo 48 кГц
+через I2S/STA339BWS + capture mono 48 кГц ADC1_CH8).
 
 Проверено на железе (ESP32-S3, PlatformIO + ESP-IDF 5.5.0):
 
@@ -344,6 +356,12 @@ IRQ, критические секции); логика контроллера �
   (`STM32F4-CONF`) проходит `tools/host/conformance_usb.py` 9/9;
   CDC-прошивка `tests/hardware/stm32f4/cdc_acm` (`1209:0001`)
   проходит `tools/host/cdc_echo.py` (13/64/100/300 байт).
+- Audio-прошивка `tests/hardware/stm32f4/audio` (`1209:0009`): UAC1
+  playback stereo 48 кГц (I2S2 → PCM5102A, PLLI2S 384/25/5 → 48 кГц) и
+  capture stereo 48 кГц (I2S1 → INMP441); DMA1 Stream4 (TX) и DMA2 Stream0
+  (RX), двойная буферизация по 1 мс; громкость — программное затухание
+  −80…0 дБ с шагом 3 дБ. Для сборки нужен `stm32f4xx_hal_i2s_ex.c`
+  (иначе `HAL_I2S_Init` ссылается на `HAL_I2SEx_FullDuplex_IRQHandler`).
 
 ### STM32F1 (USB FS device, PMA + BTABLE) — реализовано (STM32F103C8/CB)
 

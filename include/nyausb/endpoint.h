@@ -40,6 +40,13 @@ typedef struct nyausb_ep_spec {
     uint8_t direction;  /* NYAUSB_EP_DIR_* */
     uint16_t max_packet;
     uint8_t interval;   /* 0 for bulk; 1..255 for interrupt/iso */
+    /*
+     * Optional bmAttributes override for isochronous endpoints (0 = use
+     * type only). Bits 1:0 must still select isochronous; bits 5:4 carry the
+     * synchronization type and bits 3:2 the usage type, e.g. 0x0D for
+     * isochronous synchronous data.
+     */
+    uint8_t attributes;
 } nyausb_ep_spec_t;
 
 /*

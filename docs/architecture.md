@@ -817,14 +817,18 @@ docs/               архитектура, ADR, портирование, фу�
    через колбэки. Host-тесты `nyausb.avrisp` (4 сценария). Hardware smoke —
    в пакетной проверке.
 
-   **Audio UAC1 (выполнено, host-тесты):** `src/functions/audio/audio.c`,
+   **Audio UAC1 (выполнено, host-тесты + hardware):** `src/functions/audio/audio.c`,
    `include/nyausb/audio.h`. AudioControl interface (header, Input/Output
-   Terminals, Feature Unit с mute/volume) и AudioStreaming interfaces
+   Terminals, Feature Unit с mute/volume −80…0 дБ) и AudioStreaming interfaces
    (alt 0/1, AS General, Type I PCM 16 бит, 44.1/48 кГц, ISO OUT playback
    и ISO IN capture). Sampling frequency, mute и volume обрабатываются как
    UAC1 class-запросы; ядро пропускает Entity ID в старшем байте wIndex для
-   class-запросов к интерфейсу. Host-тесты `nyausb.audio` (3 сценария).
-   ISO в DWC2-бэкенде и hardware smoke на ESP32-S3 — следующий шаг.
+   class-запросов к интерфейсу. В DWC2 добавлена поддержка ISO (чётность
+   фреймов для IN/OUT, `MC=1`, TX FIFO после `EPENA`, динамический размер
+   TX FIFO). Host-тесты `nyausb.audio` (3 сценария). Hardware проверен:
+   ESP32-S3 (`tests/hardware/esp32s3/audio`, `1209:0008`, I2S/STA339BWS +
+   ADC-микрофон) и STM32F411 (`tests/hardware/stm32f4/audio`, `1209:0009`,
+   I2S2/PCM5102A + I2S1/INMP441).
 3. **Conformance-набор бэкенда (выполнено для виртуального хоста).**
    `tests/conformance/conformance_device.c` + `tests/host/test_conformance.c`:
    протокол проверки контроллера/бэкенда, не зависящий от HID/CDC/MSC.

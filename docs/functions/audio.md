@@ -124,9 +124,12 @@ ISO-эндпоинта, `wValue = 0x0100` (CS = SAMPLING_FREQ_CONTROL, channel 0
 `wIndex = (EntityID << 8) | ac_interface`, данные 2 байта signed little-endian
 (1/256 дБ).
 
-- `GET_MIN = 0x8100` (−127 дБ), `GET_MAX = 0x7F00` (+127 дБ),
+- `GET_MIN = 0xB000` (−80 дБ), `GET_MAX = 0x0000` (0 дБ),
   `GET_RES = 0x0100` (1 дБ);
 - `SET_CUR` сохраняет значение и вызывает `control_changed`.
+
+Диапазон −80…0 дБ выбран так, чтобы слайдер громкости Windows полностью
+соответствовал управляемому диапазону без выхода в положительное усиление.
 
 Ядро для class-запросов к интерфейсу пропускает старший байт `wIndex`
 (Entity ID), проверяя только номер интерфейса в младшем байте. Для vendor-
@@ -145,7 +148,24 @@ ISO-эндпоинта, `wValue = 0x0100` (CS = SAMPLING_FREQ_CONTROL, channel 0
   фрейм 1 мс) и присылать `NYAUSB_EVENT_EP_COMPLETE` после каждого пакета.
 
 Mock backend поддерживает ISO при установленном `NYAUSB_BACKEND_CAP_ISO`.
-На момент написания DWC2-бэкенд ISO ещё не поддерживает (следующий шаг).
+DWC2-бэкенд поддерживает ISO (ESP32-S3 и STM32F4): для ISO IN в `DIEPTSIZ`
+выставляется `MC=1`, TX FIFO загружается после `EPENA`, для ISO IN и ISO OUT
+при перевзводе эндпоинта выставляется чётность следующего фрейма
+(`SETEVENFR`/`SETODDFR`), а размер TX FIFO ISO IN выделяется под
+`max_packet`. Остальные бэкенды (AVR, STM32F1, WCH32V307) ISO не поддерживают.
+
+### Проверка на железе
+
+- ESP32-S3 (`tests/hardware/esp32s3/audio`, плата sound analyzer, VID:PID
+  `1209:0008`): UAC1 playback stereo 48 кГц (I2S → STA339BWS) и capture
+  mono 48 кГц (ADC1_CH8) работают; громкость регулируется через UAC volume.
+  На ESP32-S3 нельзя вручную переопределять `USB_WRAP.otg_conf` после
+  `usb_new_phy()` (вызывает периодические щелчки в аудиотракте) —
+  подключение выполняется только через `DCTL.SDIS`.
+- STM32F411 (`tests/hardware/stm32f4/audio`, VID:PID `1209:0009`): UAC1
+  playback stereo 48 кГц (I2S2 → PCM5102A) и capture stereo 48 кГц
+  (I2S1 → INMP441) работают; громкость регулируется программным затуханием
+  −80…0 дБ с шагом 3 дБ.
 
 ## Host-тесты
 

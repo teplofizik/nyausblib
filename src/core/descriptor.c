@@ -465,6 +465,10 @@ nyausb_status_t nyausb_desc_endpoint(nyausb_desc_builder_t *builder,
         if (copy.type == NYAUSB_EP_TYPE_ISO && copy.max_packet > 1023u) {
             return NYAUSB_ERR_INVALID;
         }
+        if (copy.type == NYAUSB_EP_TYPE_ISO && copy.attributes != 0u &&
+            (copy.attributes & 0x03u) != NYAUSB_EP_TYPE_ISO) {
+            return NYAUSB_ERR_INVALID;
+        }
     } else {
         return NYAUSB_ERR_INVALID;
     }
@@ -510,7 +514,8 @@ nyausb_status_t nyausb_desc_endpoint(nyausb_desc_builder_t *builder,
     d[0] = 7u;
     d[1] = NYAUSB_DESC_ENDPOINT;
     d[2] = addr;
-    d[3] = copy.type; /* bits 1:0, no synchronization/usage bits in MVP */
+    d[3] = (copy.type == NYAUSB_EP_TYPE_ISO && copy.attributes != 0u) ?
+           copy.attributes : copy.type;
     d[4] = (uint8_t)(max_packet & 0xFFu);
     d[6] = copy.interval;
     if (copy.type == NYAUSB_EP_TYPE_ISO) {

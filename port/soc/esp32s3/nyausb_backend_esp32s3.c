@@ -107,24 +107,12 @@ static void esp32s3_hw_deinit(void *ctx)
     }
 }
 
-static void esp32s3_hw_connect(void *ctx, bool connected)
-{
-    (void)ctx;
-    if (connected) {
-        /* Full-speed device: D+ pull-up, no D-/D+ pull-downs. */
-        USB_WRAP.otg_conf.pad_pull_override = 1u;
-        USB_WRAP.otg_conf.dp_pullup = 1u;
-        USB_WRAP.otg_conf.dm_pullup = 0u;
-        USB_WRAP.otg_conf.dp_pulldown = 0u;
-        USB_WRAP.otg_conf.dm_pulldown = 0u;
-    } else {
-        USB_WRAP.otg_conf.pad_pull_override = 1u;
-        USB_WRAP.otg_conf.dp_pullup = 0u;
-        USB_WRAP.otg_conf.dm_pullup = 0u;
-        USB_WRAP.otg_conf.dp_pulldown = 1u;
-        USB_WRAP.otg_conf.dm_pulldown = 1u;
-    }
-}
+/*
+ * Connect/disconnect is handled by DWC2 DCTL.SDIS. Do not override the
+ * USB_WRAP pad pull settings here: usb_new_phy() already configures the
+ * internal PHY pads, and touching USB_WRAP.otg_conf pull bits on this SoC
+ * caused periodic audible clicks on the I2S/STA339 audio path.
+ */
 
 static void esp32s3_port_fill(nyausb_dwc2_port_t *port)
 {
@@ -137,7 +125,7 @@ static void esp32s3_port_fill(nyausb_dwc2_port_t *port)
     port->has_gdfifocfg = 1u;
     port->hw_init = esp32s3_hw_init;
     port->hw_deinit = esp32s3_hw_deinit;
-    port->hw_connect = esp32s3_hw_connect;
+    port->hw_connect = NULL;
     port->enter_critical = esp32s3_enter_critical;
     port->exit_critical = esp32s3_exit_critical;
     port->enter_critical_isr = esp32s3_enter_critical_isr;

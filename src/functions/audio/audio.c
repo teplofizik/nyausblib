@@ -27,7 +27,7 @@
 
 static uint8_t audio_channel_config(uint8_t channels)
 {
-    return (channels == 1u) ? 0x04u : 0x03u;
+    return (channels == 1u) ? 0x00u : 0x03u;
 }
 
 static uint16_t audio_feature_desc(uint8_t *p, uint8_t id, uint8_t source,
@@ -189,7 +189,7 @@ static nyausb_status_t audio_describe_as(nyausb_desc_builder_t *builder,
     d[1] = UAC_CS_INTERFACE;
     d[2] = UAC_AS_GENERAL;
     d[3] = term_link;
-    d[4] = 0u; /* bDelay */
+    d[4] = 1u; /* bDelay */
     d[5] = 0x01u; /* wFormatTag = PCM */
     d[6] = 0x00u;
     status = nyausb_desc_raw_ram(builder, d, 7u);
@@ -213,10 +213,13 @@ static nyausb_status_t audio_describe_as(nyausb_desc_builder_t *builder,
         return status;
     }
 
+    memset(&spec, 0, sizeof(spec));
     spec.type = NYAUSB_EP_TYPE_ISO;
     spec.direction = playback ? NYAUSB_EP_DIR_OUT : NYAUSB_EP_DIR_IN;
     spec.max_packet = mps;
     spec.interval = 1u;
+    /* Isochronous, synchronous, data (UAC1 fixed-rate PCM). */
+    spec.attributes = 0x0Du;
     status = nyausb_desc_endpoint(builder, &spec,
                                   playback ? &audio->play_ep : &audio->cap_ep);
     if (status != NYAUSB_OK) {
@@ -598,10 +601,10 @@ static nyausb_status_t audio_control(nyausb_function_t *fn,
                 return audio_reply_volume(audio, ctl, (uint16_t)vol);
             }
             if (req == NYAUSB_AUDIO_REQ_GET_MIN && in) {
-                return audio_reply_volume(audio, ctl, 0x8100u); /* -127 dB */
+                return audio_reply_volume(audio, ctl, 0xB000u); /* -80 dB */
             }
             if (req == NYAUSB_AUDIO_REQ_GET_MAX && in) {
-                return audio_reply_volume(audio, ctl, 0x7F00u); /* +127 dB */
+                return audio_reply_volume(audio, ctl, 0x0000u); /* 0 dB */
             }
             if (req == NYAUSB_AUDIO_REQ_GET_RES && in) {
                 return audio_reply_volume(audio, ctl, 0x0100u); /* 1 dB */

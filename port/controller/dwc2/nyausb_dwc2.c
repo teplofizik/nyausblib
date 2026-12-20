@@ -98,6 +98,7 @@
 #define DWC2_EPCTL_CNAK (1u << 26)
 #define DWC2_EPCTL_SNAK (1u << 27)
 #define DWC2_EPCTL_SD0PID (1u << 28)
+#define DWC2_EPCTL_SETODDFR (1u << 29)
 #define DWC2_EPCTL_EPDIS (1u << 30)
 #define DWC2_EPCTL_EPENA (1u << 31)
 /* Endpoint interrupts */
@@ -105,10 +106,13 @@
 #define DWC2_EPINT_EPDISD (1u << 1)
 #define DWC2_EPINT_SETUP (1u << 3)
 #define DWC2_EPINT_INEPNE (1u << 6)
+#define DWC2_EPINT_NAK (1u << 13)
 /* Endpoint transfer size */
 #define DWC2_TSIZ_XFERSIZE_SHIFT 0u
 #define DWC2_TSIZ_XFERSIZE_MASK 0x7FFFFu
 #define DWC2_TSIZ_PKTCNT_SHIFT 19u
+#define DWC2_TSIZ_MC_SHIFT 29u
+#define DWC2_TSIZ_MC_ONE (1u << DWC2_TSIZ_MC_SHIFT)
 #define DWC2_TSIZ_PKTCNT_MASK (0x3FFu << DWC2_TSIZ_PKTCNT_SHIFT)
 #define DWC2_TSIZ0_XFERSIZE_MASK 0x7Fu
 #define DWC2_TSIZ0_PKTCNT (1u << 19)
@@ -261,27 +265,45 @@ static nyausb_status_t fifo_config(nyausb_dwc2_t *dwc)
 {
     uint16_t rx = dwc->port.rx_fifo_words;
     uint16_t tx = dwc->port.tx_fifo_words;
+    uint16_t sizes[NYAUSB_DWC2_MAX_EPS + 1u];
     uint16_t start = rx;
+    uint32_t total = rx;
     uint8_t i;
 
-    if (rx == 0u || tx == 0u ||
-        (uint32_t)rx + 5u * (uint32_t)tx > (uint32_t)dwc->port.fifo_total_words) {
+    if (rx == 0u || tx == 0u) {
+        return NYAUSB_ERR_INVALID;
+    }
+    /*
+     * Most endpoints use the default TX FIFO size, but an isochronous IN
+     * endpoint needs its full max-packet in the dedicated TX FIFO. Endpoints
+     * are reserved during descriptor building; on bus reset this function is
+     * called again and sees their final specs.
+     */
+    for (i = 0u; i <= NYAUSB_DWC2_MAX_EPS; i++) {
+        uint16_t words = tx;
+        if (i != 0u && dwc->in_slots[i].used != 0u &&
+            dwc->in_slots[i].spec.type == NYAUSB_EP_TYPE_ISO) {
+            uint16_t need = (uint16_t)((dwc->in_slots[i].spec.max_packet + 3u) / 4u);
+            if (need > words) {
+                words = need;
+            }
+        }
+        sizes[i] = words;
+        total += (uint32_t)words;
+    }
+    if (total > (uint32_t)dwc->port.fifo_total_words) {
         return NYAUSB_ERR_INVALID;
     }
     reg_wr(dwc, DWC2_OFF_GRXFSIZ, (uint32_t)rx);
-    reg_wr(dwc, DWC2_OFF_GNPTXFSIZ, txfifo_reg_value(start, tx));
-    start = (uint16_t)(start + tx);
+    reg_wr(dwc, DWC2_OFF_GNPTXFSIZ, txfifo_reg_value(start, sizes[0]));
+    start = (uint16_t)(start + sizes[0]);
     for (i = 1u; i <= NYAUSB_DWC2_MAX_EPS; i++) {
-        uint16_t lim = (uint16_t)(rx + 5u * tx);
-        if (start + tx > lim) {
-            return NYAUSB_ERR_INVALID;
-        }
-        reg_wr(dwc, DWC2_OFF_DIEPTXF(i), txfifo_reg_value(start, tx));
-        start = (uint16_t)(start + tx);
+        reg_wr(dwc, DWC2_OFF_DIEPTXF(i), txfifo_reg_value(start, sizes[i]));
+        start = (uint16_t)(start + sizes[i]);
     }
     if (dwc->port.has_gdfifocfg != 0u) {
-        uint32_t total = dwc->port.fifo_total_words;
-        reg_wr(dwc, DWC2_OFF_GDFIFOCFG, (total << 16) | total);
+        uint32_t totalw = dwc->port.fifo_total_words;
+        reg_wr(dwc, DWC2_OFF_GDFIFOCFG, (totalw << 16) | totalw);
     }
     return NYAUSB_OK;
 }
@@ -614,6 +636,45 @@ static void handle_in_ep_complete_isr(nyausb_dwc2_t *dwc, uint8_t num)
     queue_push_isr(dwc, &ev, false);
 }
 
+/*
+ * Isochronous IN token arrived while no data was ready (underrun). The core
+ * answered with a zero-length packet and raised NAK. Stop the endpoint,
+ * flush its TX FIFO, and report a zero-length completion so the function can
+ * refill and re-arm the endpoint.
+ */
+static void handle_iso_in_nak_isr(nyausb_dwc2_t *dwc, uint8_t num)
+{
+    nyausb_dwc2_ep_slot_t *slot = &dwc->in_slots[num];
+    nyausb_event_t ev;
+    uint32_t c;
+    uint32_t i;
+
+    if (slot->used == 0u || slot->spec.type != NYAUSB_EP_TYPE_ISO) {
+        return;
+    }
+    c = reg_rd(dwc, DWC2_OFF_DIEPCTL(num));
+    if ((c & DWC2_EPCTL_EPENA) != 0u) {
+        reg_wr(dwc, DWC2_OFF_DIEPCTL(num),
+               c | DWC2_EPCTL_EPDIS | DWC2_EPCTL_SNAK);
+        for (i = 0u; i < 1000u; i++) {
+            if ((reg_rd(dwc, DWC2_OFF_DIEPINT(num)) & DWC2_EPINT_EPDISD) != 0u) {
+                break;
+            }
+        }
+        reg_wr(dwc, DWC2_OFF_DIEPINT(num), DWC2_EPINT_EPDISD);
+    }
+    flush_tx_fifo(dwc, num);
+    if (slot->busy != 0u) {
+        slot->busy = 0u;
+        memset(&ev, 0, sizeof(ev));
+        ev.type = NYAUSB_EVENT_EP_COMPLETE;
+        ev.u.ep_complete.addr = (uint8_t)(0x80u | num);
+        ev.u.ep_complete.status = NYAUSB_XFER_OK;
+        ev.u.ep_complete.transferred = 0u;
+        queue_push_isr(dwc, &ev, false);
+    }
+}
+
 static void handle_setup_done_isr(nyausb_dwc2_t *dwc)
 {
     nyausb_event_t ev;
@@ -780,6 +841,9 @@ static void handle_in_irq_isr(nyausb_dwc2_t *dwc)
                 } else {
                     handle_in_ep_complete_isr(dwc, num);
                 }
+            }
+            if ((v & DWC2_EPINT_NAK) != 0u && num != 0u) {
+                handle_iso_in_nak_isr(dwc, num);
             }
         }
     }
@@ -1001,7 +1065,7 @@ static nyausb_status_t op_info(const void *ctx, nyausb_backend_info_t *info)
     if (info == NULL) {
         return NYAUSB_ERR_INVALID;
     }
-    info->caps = NYAUSB_BACKEND_CAP_FULL_SPEED;
+    info->caps = NYAUSB_BACKEND_CAP_FULL_SPEED | NYAUSB_BACKEND_CAP_ISO;
     info->ep0_max_packet = dwc->ep0_max_packet;
     return NYAUSB_OK;
 }
@@ -1055,13 +1119,16 @@ static nyausb_status_t op_ep_reserve(void *ctx, const nyausb_ep_spec_t *spec,
         return NYAUSB_ERR_INVALID;
     }
     if (spec->type == NYAUSB_EP_TYPE_ISO) {
-        return NYAUSB_ERR_UNSUPPORTED;
-    }
-    if (spec->type != NYAUSB_EP_TYPE_BULK &&
-        spec->type != NYAUSB_EP_TYPE_INTERRUPT) {
-        return NYAUSB_ERR_INVALID;
-    }
-    if (spec->max_packet == 0u || spec->max_packet > 64u) {
+        if (spec->max_packet == 0u || spec->max_packet > 1023u ||
+            spec->interval == 0u) {
+            return NYAUSB_ERR_INVALID;
+        }
+    } else if (spec->type == NYAUSB_EP_TYPE_BULK ||
+               spec->type == NYAUSB_EP_TYPE_INTERRUPT) {
+        if (spec->max_packet == 0u || spec->max_packet > 64u) {
+            return NYAUSB_ERR_INVALID;
+        }
+    } else {
         return NYAUSB_ERR_INVALID;
     }
     is_in = (spec->direction == NYAUSB_EP_DIR_IN);
@@ -1113,15 +1180,15 @@ static nyausb_status_t op_ep_enable(void *ctx, uint8_t addr)
     slot->busy = 0u;
     slot->stalled = 0u;
     slot->zlp_stage = 0u;
-    slot->reset_toggle = 1u;
+    slot->reset_toggle = (slot->spec.type == NYAUSB_EP_TYPE_ISO) ? 0u : 1u;
     if (is_in) {
         reg_wr(dwc, DWC2_OFF_DIEPCTL(num),
-               in_ctl_make(&slot->spec, num, true, false));
+               in_ctl_make(&slot->spec, num, slot->reset_toggle != 0u, false));
         reg_wr(dwc, DWC2_OFF_DIEPINT(num),
                reg_rd(dwc, DWC2_OFF_DIEPINT(num)));
     } else {
         reg_wr(dwc, DWC2_OFF_DOEPCTL(num),
-               out_ctl_make(&slot->spec, true, false));
+               out_ctl_make(&slot->spec, slot->reset_toggle != 0u, false));
         reg_wr(dwc, DWC2_OFF_DOEPINT(num),
                reg_rd(dwc, DWC2_OFF_DOEPINT(num)));
     }
@@ -1170,11 +1237,16 @@ static nyausb_status_t op_ep_set_stall(void *ctx, uint8_t addr, bool stall)
     } else {
         uint32_t off = is_in ? DWC2_OFF_DIEPCTL(num) : DWC2_OFF_DOEPCTL(num);
         uint32_t c = reg_rd(dwc, off);
-        c &= ~(DWC2_EPCTL_STALL | DWC2_EPCTL_SD0PID);
-        c |= DWC2_EPCTL_SD0PID;
+        if (slot->spec.type == NYAUSB_EP_TYPE_ISO) {
+            c &= ~DWC2_EPCTL_STALL;
+            slot->reset_toggle = 0u;
+        } else {
+            c &= ~(DWC2_EPCTL_STALL | DWC2_EPCTL_SD0PID);
+            c |= DWC2_EPCTL_SD0PID;
+            slot->reset_toggle = 1u;
+        }
         reg_wr(dwc, off, c);
         slot->stalled = 0u;
-        slot->reset_toggle = 1u;
     }
     return NYAUSB_OK;
 }
@@ -1213,18 +1285,46 @@ static nyausb_status_t op_ep_start_xfer(void *ctx, uint8_t addr, void *buf,
         slot->in_buf = (const uint8_t *)buf;
         slot->xfer_len = len;
         slot->actual = len;
-        slot->zlp_stage =
-            ((flags & NYAUSB_XFER_ZLP) != 0u && len > 0u) ? 1u : 0u;
+        slot->zlp_stage = 0u;
         slot->busy = 1u;
 
-        reg_wr(dwc, DWC2_OFF_DIEPTSIZ(num),
-               (1u << DWC2_TSIZ_PKTCNT_SHIFT) |
-               ((uint32_t)len & DWC2_TSIZ_XFERSIZE_MASK));
-        c = in_ctl_make(&slot->spec, num, slot->reset_toggle != 0u, true);
-        reg_wr(dwc, DWC2_OFF_DIEPCTL(num), c);
-        slot->reset_toggle = 0u;
-        if (len > 0u) {
-            fifo_write(dwc, num, slot->in_buf, len);
+        if (slot->spec.type == NYAUSB_EP_TYPE_ISO) {
+            uint16_t frame = (uint16_t)(
+                (reg_rd(dwc, DWC2_OFF_DSTS) & DWC2_DSTS_SOFFN_MASK) >>
+                DWC2_DSTS_SOFFN_SHIFT);
+            /*
+             * Isochronous IN needs Multi Count = 1 for one transaction per
+             * frame (full speed) in addition to PKTCNT = 1.
+             */
+            reg_wr(dwc, DWC2_OFF_DIEPTSIZ(num),
+                   DWC2_TSIZ_MC_ONE |
+                   (1u << DWC2_TSIZ_PKTCNT_SHIFT) |
+                   ((uint32_t)len & DWC2_TSIZ_XFERSIZE_MASK));
+            c = in_ctl_make(&slot->spec, num, false, false);
+            /* ISO uses the parity bit for the frame of the next packet. */
+            if (((frame + 1u) & 1u) == 0u) {
+                c |= DWC2_EPCTL_SD0PID;    /* even frame */
+            } else {
+                c |= DWC2_EPCTL_SETODDFR;  /* odd frame */
+            }
+            c |= DWC2_EPCTL_CNAK | DWC2_EPCTL_EPENA;
+            reg_wr(dwc, DWC2_OFF_DIEPCTL(num), c);
+            /* Slave mode: load the TX FIFO after the endpoint is enabled. */
+            if (len > 0u) {
+                fifo_write(dwc, num, slot->in_buf, len);
+            }
+        } else {
+            slot->zlp_stage =
+                ((flags & NYAUSB_XFER_ZLP) != 0u && len > 0u) ? 1u : 0u;
+            reg_wr(dwc, DWC2_OFF_DIEPTSIZ(num),
+                   (1u << DWC2_TSIZ_PKTCNT_SHIFT) |
+                   ((uint32_t)len & DWC2_TSIZ_XFERSIZE_MASK));
+            c = in_ctl_make(&slot->spec, num, slot->reset_toggle != 0u, true);
+            reg_wr(dwc, DWC2_OFF_DIEPCTL(num), c);
+            slot->reset_toggle = 0u;
+            if (len > 0u) {
+                fifo_write(dwc, num, slot->in_buf, len);
+            }
         }
     } else {
         uint16_t mps = slot->spec.max_packet;
@@ -1242,8 +1342,23 @@ static nyausb_status_t op_ep_start_xfer(void *ctx, uint8_t addr, void *buf,
         reg_wr(dwc, DWC2_OFF_DOEPTSIZ(num),
                (packets << DWC2_TSIZ_PKTCNT_SHIFT) |
                ((uint32_t)len & DWC2_TSIZ_XFERSIZE_MASK));
-        c = out_ctl_make(&slot->spec, slot->reset_toggle != 0u, true);
-        reg_wr(dwc, DWC2_OFF_DOEPCTL(num), c);
+        if (slot->spec.type == NYAUSB_EP_TYPE_ISO) {
+            uint16_t frame = (uint16_t)(
+                (reg_rd(dwc, DWC2_OFF_DSTS) & DWC2_DSTS_SOFFN_MASK) >>
+                DWC2_DSTS_SOFFN_SHIFT);
+            c = out_ctl_make(&slot->spec, false, false);
+            /* Same next-frame parity selection as for isochronous IN. */
+            if (((frame + 1u) & 1u) == 0u) {
+                c |= DWC2_EPCTL_SD0PID;    /* even frame */
+            } else {
+                c |= DWC2_EPCTL_SETODDFR;  /* odd frame */
+            }
+            c |= DWC2_EPCTL_CNAK | DWC2_EPCTL_EPENA;
+            reg_wr(dwc, DWC2_OFF_DOEPCTL(num), c);
+        } else {
+            c = out_ctl_make(&slot->spec, slot->reset_toggle != 0u, true);
+            reg_wr(dwc, DWC2_OFF_DOEPCTL(num), c);
+        }
         slot->reset_toggle = 0u;
     }
     return NYAUSB_OK;

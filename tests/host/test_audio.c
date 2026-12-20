@@ -219,7 +219,7 @@ static void test_descriptors(void)
     CHECK_EQ(0x00u, r.data[125]);
     CHECK_EQ(7u, r.data[126]);
     CHECK_EQ(0x01u, r.data[128]);
-    CHECK_EQ(0x01u, r.data[129]); /* ISO */
+    CHECK_EQ(0x0Du, r.data[129]); /* ISO, synchronous, data */
     CHECK_EQ(192u, r.data[130]);
     CHECK_EQ(0u, r.data[131]);
     CHECK_EQ(1u, r.data[132]); /* bInterval */
@@ -242,7 +242,7 @@ static void test_descriptors(void)
     CHECK_EQ(0xBBu, r.data[174]);
     CHECK_EQ(7u, r.data[176]);
     CHECK_EQ(0x81u, r.data[178]);
-    CHECK_EQ(0x01u, r.data[179]);
+    CHECK_EQ(0x0Du, r.data[179]); /* ISO, synchronous, data */
     CHECK_EQ(192u, r.data[180]);
     CHECK_EQ(7u, r.data[183]);
     CHECK_EQ(0x25u, r.data[184]);
@@ -457,11 +457,11 @@ static void test_controls(void)
     CHECK_EQ(NYAUSB_OK, vhost_control(&f.dev, &f.mock, RT_CLASS_IF_IN,
         NYAUSB_AUDIO_REQ_GET_MIN, 0x0200u, unit_play, 2u, NULL, 0u, &r));
     CHECK_EQ(0x00u, r.data[0]);
-    CHECK_EQ(0x81u, r.data[1]);
+    CHECK_EQ(0xB0u, r.data[1]);
     CHECK_EQ(NYAUSB_OK, vhost_control(&f.dev, &f.mock, RT_CLASS_IF_IN,
         NYAUSB_AUDIO_REQ_GET_MAX, 0x0200u, unit_play, 2u, NULL, 0u, &r));
     CHECK_EQ(0x00u, r.data[0]);
-    CHECK_EQ(0x7Fu, r.data[1]);
+    CHECK_EQ(0x00u, r.data[1]);
     CHECK_EQ(NYAUSB_OK, vhost_control(&f.dev, &f.mock, RT_CLASS_IF_IN,
         NYAUSB_AUDIO_REQ_GET_RES, 0x0200u, unit_play, 2u, NULL, 0u, &r));
     CHECK_EQ(0x00u, r.data[0]);
