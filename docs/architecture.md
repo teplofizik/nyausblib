@@ -810,8 +810,19 @@ docs/               архитектура, ADR, портирование, фу�
    Для AVR добавлен `nyausb_rom_progmem()` (flash через `PROGMEM`).
    Проверено: OUT NAK-backpressure (банк держится занятым до следующего
    `ep_read`), ZLP, halt/clear, SOF/interrupt IN.
-7. **Бэкенд STM32F1 (FSDEV).**
-   Проверка независимости ядра от модели DWC2.
+7. **Бэкенд STM32F1 (USB FS device, PMA + BTABLE) (реализован; 9/9, CDC 4/4).**
+   Контроллерный слой `port/controller/stm32_usb_fs/` (raw-регистры,
+   EP0 control 64, EP1..EP7 bulk/interrupt, 512-байтная PMA с BTABLE в
+   начале, один буфер на направление, RX-счётчик `BL_SIZE/NUM_BLOCK`),
+   SoC-обвязка `port/soc/stm32f1/` (CMSIS, PA11/PA12 AF push-pull, USB
+   clock `PLL/1.5`, NVIC `USB_LP_CAN1_RX0`/`USB_HP_CAN1_TX`, критические
+   секции PRIMASK). FIFO/PMA и EP0 стадии обрабатываются в task-контексте,
+   ISR только снимает CTR/RESET/SOF/SUSP/WKUP и выставляет события.
+   Прошивки `tests/hardware/stm32f1/{conformance,cdc_acm}`; проверено на
+   STM32F103C8/CB (Blue Pill): conformance 9/9, CDC-эхо 4/4. Особенность
+   платы: аппаратный pull-up на D+ требует физического переподключения
+   USB после смены прошивки (программный disconnect на PA12 не сбрасывает
+   кэш Windows).
 8. **Дальше:**
    HID, MIDI, MSC, Audio UAC1 (с ISO-расширением), network, AVRISP как сервис,
    составные устройства; WCH32 — после стабилизации контракта и появления

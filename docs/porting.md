@@ -329,11 +329,51 @@ IRQ, критические секции); логика контроллера �
   CDC-прошивка `tests/hardware/stm32f4/cdc_acm` (`1209:0001`)
   проходит `tools/host/cdc_echo.py` (13/64/100/300 байт).
 
-### STM32F1 (FSDEV)
+### STM32F1 (USB FS device, PMA + BTABLE) — реализовано (STM32F103C8/CB)
 
-- Общая PMA/BTABLE, ограниченное число эндпоинтов, без DMA.
-- Хорошая проверка того, что ядро не зависит от DWC2-подобной модели:
-  эндпоинты и буферы распределяются иначе.
+Контроллерный слой: `port/controller/stm32_usb_fs/nyausb_stm32_usb_fs.[ch]`.
+SoC-обвязка: `port/soc/stm32f1/nyausb_backend_stm32f1.[ch]`.
+Прошивки: `tests/hardware/stm32f1/conformance` и `tests/hardware/stm32f1/cdc_acm`.
+
+- Контроллер работает с raw-регистрами USB FS (без CMSIS/SPL): 8 endpoint-
+  регистров (EP0..EP7), 512-байтная PMA и таблица дескрипторов BTABLE в
+  начале PMA. EP0 — control 64 байта; EP1..EP7 — bulk/interrupt, по одному
+  направлению на номер, один буфер на направление. PMA-аллокатор: таблица
+  `0x00..0x3F`, EP0 RX `0x40`, EP0 TX `0x80`, остальные буферы с `0xC0`.
+- PMA: 16-битные слова с шагом 4 байта; поля BTABLE (`ADDR_TX/COUNT_TX/
+  ADDR_RX/COUNT_RX`) — через 2, запись 32-битная. `COUNT_RX` кодируется
+  через `BL_SIZE/NUM_BLOCK` (для 64 байт — 32-байтные блоки).
+- EPnR: STAT_TX/STAT_RX и DTOG — toggle-поля (запись 1 переключает),
+  CTR_RX/CTR_TX снимаются записью 0. ISR снимает CTR-флаги, переводит
+  направление в NAK и выставляет pending-флаги; копирование PMA и разбор
+  EP0 (SETUP/OUT/IN/status) выполняются в task-контексте через
+  `poll_event()`. Ядро из ISR не вызывается.
+- IN: один пакет + опциональный ZLP, как в DWC2; OUT: multi-packet,
+  после завершения пакета RXSTAT остаётся NAK до следующего `ep_read`
+  (backpressure). halt/clear сбрасывает DTOG; `SET_ADDRESS` пишет
+  `DADDR = addr | EF` после status stage.
+- SoC-обвязка использует CMSIS `stm32f10x.h`: включает GPIOA/USB clock,
+  выбирает USB clock `PLL/1.5` (72 МГц → 48 МГц), настраивает PA11/PA12
+  (AF push-pull, 10 МГц), разрешает `USB_LP_CAN1_RX0_IRQn` и
+  `USB_HP_CAN1_TX_IRQn`; оба вектора вызывают `nyausb_stm32_usb_fs_isr()`.
+  Критические секции — сохранение/восстановление PRIMASK.
+- Сборка: CMake + `arm-none-eabi-gcc`, `STM32F1_CUBE_DIR` указывает на
+  каталог с `CMSIS/ST/STM32F10x` (проверено на
+  `smart_archive_controller/main/source/core103/source`). Для GCC нужен
+  `cmsis_gcc.h`; CMake ищет его в
+  `${STM32F1_CUBE_DIR}/../../base/source/FreeRTOS/CMSIS_RTOS` или берёт
+  `STM32F1_CMSIS_COMPAT_DIR`. `SystemInit()` из CMSIS настраивает 72 МГц
+  от HSE 8 МГц; PA11/PA12 и USB включаются бэкендом.
+- Прошивка: `st-flash --reset write ...bin 0x08000000`; при отсутствии NRST
+  сброс через `openocd -f interface/stlink.cfg -f target/stm32f1x.cfg -c
+  "init; reset run; exit"`. На Blue Pill pull-up на D+ аппаратный: после
+  смены прошивки Windows сохраняет старое устройство, пока USB-кабель
+  физически не переподключён (программный импульс disconnect на PA12 в
+  `hw_connect()` на этой плате кэш хоста не сбрасывает).
+- Проверено на STM32F103C8/CB: conformance-устройство `1209:0002`
+  (`STM32F1-CONF`) проходит `tools/host/conformance_usb.py` 9/9;
+  CDC-прошивка `tests/hardware/stm32f1/cdc_acm` (`1209:0001`,
+  `STM32F1-CDC`) проходит `tools/host/cdc_echo.py` 4/4 (13/64/100/300 байт).
 
 ### AVR (ATmega32U4) — реализовано (Arduino Pro Micro 16 МГц)
 

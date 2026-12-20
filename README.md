@@ -25,8 +25,11 @@
 - бэкенд AVR (ATmega32U4, Arduino Pro Micro 16 МГц): на реальном железе
   conformance-набор проходит 9/9, CDC-эхо 13/64/100/300 байт работает,
   вход в загрузчик по 1200 bps touch проверен;
-- остальные аппаратные бэкенды (STM32F1, WCH32) и функции (`hid`,
-  `msc`, `midi`, `audio`, ...) ещё не реализованы.
+- общий контроллерный слой STM32 USB FS (`port/controller/stm32_usb_fs/`,
+  PMA + BTABLE) и бэкенд STM32F1 (`port/soc/stm32f1/`): на STM32F103C8/CB
+  conformance-набор проходит 9/9, CDC-эхо 13/64/100/300 байт работает;
+- остальные аппаратные бэкенды (WCH32) и функции (`hid`, `msc`, `midi`,
+  `audio`, ...) ещё не реализованы.
 
 ## Документация
 
@@ -104,11 +107,13 @@ src/functions/       переносимые USB-функции (пока cdc_acm
 tests/host/          тесты логики на ПК (nyausb.host, nyausb.cdc_acm, nyausb.conformance)
 tests/host/support/  mock_backend, vhost, тестовая vendor-функция
 tests/conformance/   conformance_device.[ch] для проверки бэкендов
-tests/hardware/      прошивки: esp32s3/{conformance,cdc_acm}, stm32f4/{conformance,cdc_acm}, avr/{conformance,cdc_acm}
+tests/hardware/      прошивки: esp32s3/, stm32f4/, stm32f1/, avr/ (conformance + cdc_acm)
 port/controller/dwc2/ общий контроллерный слой Synopsys DWC2 (slave, без DMA)
 port/controller/avr_usb/ контроллерный слой AVR USB (single-bank, polling FIFO)
+port/controller/stm32_usb_fs/ контроллерный слой STM32 USB FS (PMA + BTABLE)
 port/soc/esp32s3/    SoC-обвязка ESP32-S3
 port/soc/stm32f4/    SoC-обвязка STM32F4 (CMSIS, OTG FS)
+port/soc/stm32f1/    SoC-обвязка STM32F1 (USB FS, PA11/PA12, NVIC)
 port/soc/atmega32u4/ SoC-обвязка ATmega32U4 (PLL 48 МГц, USB_GEN/USB_COM)
 tools/host/          conformance_usb.py (pyusb), cdc_echo.py (pyserial) для проверки на ПК
 docs/                архитектура, ADR, портирование, описание функций
@@ -163,6 +168,34 @@ CDC-эхо (`1209:0001`): тот же рецепт с каталогом `tests/
 (вызывающий `HAL_IncTick()`), иначе `HAL_Init()` включит SysTick и попадёт в
 стандартный бесконечный обработчик. После прошивки устройство появляется как
 `1209:0002` (`STM32F4-CONF`) и проходит тот же `conformance_usb.py` (9/9).
+
+### STM32F1 (STM32F103C8/CB, USB FS device)
+
+```sh
+cmake -S tests/hardware/stm32f1/conformance -B build-stm32f1 -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE=$PWD/tests/hardware/stm32f1/cmake/gcc-arm-none-eabi.cmake \
+  -DSTM32F1_CUBE_DIR=<path-to-core103-source>
+cmake --build build-stm32f1
+st-flash --reset write build-stm32f1/nyausb_stm32f1_conformance.bin 0x08000000
+```
+
+`STM32F1_CUBE_DIR` указывает на каталог с `CMSIS/ST/STM32F10x` (например,
+`smart_archive_controller/main/source/core103/source`). Если в нём нет
+GCC-заголовка `cmsis_gcc.h`, CMake автоматически ищет его в
+`../../base/source/FreeRTOS/CMSIS_RTOS` или принимает
+`-DSTM32F1_CMSIS_COMPAT_DIR=<dir>`. CMSIS `SystemInit()` настраивает
+72 МГц от HSE 8 МГц и USB 48 МГц (`USBPRE=0`); бэкенд включает GPIOA/USB,
+PA11/PA12 (AF push-pull) и векторы `USB_LP_CAN1_RX0`/`USB_HP_CAN1_TX`.
+При отсутствии NRST после `st-flash` нужен
+`openocd -f interface/stlink.cfg -f target/stm32f1x.cfg -c "init; reset run; exit"`.
+На Blue Pill pull-up на D+ аппаратный, поэтому после смены прошивки для
+нового перечисления нужно один раз передёрнуть USB-кабель (программный
+импульс disconnect на PA12 на этой плате не сбрасывает кэш Windows).
+
+Conformance-прошивка (`tests/hardware/stm32f1/conformance`, `1209:0002`,
+`STM32F1-CONF`) проходит `tools/host/conformance_usb.py` 9/9, CDC-прошивка
+(`tests/hardware/stm32f1/cdc_acm`, `1209:0001`, `STM32F1-CDC`) —
+`tools/host/cdc_echo.py` 4/4 (13/64/100/300 байт).
 
 ### AVR (ATmega32U4, Arduino Pro Micro 16 МГц)
 
