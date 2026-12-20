@@ -1,0 +1,160 @@
+# HID
+
+Функция `nyausb::hid` реализует USB Human Interface Device (HID 1.11) на
+одном интерфейсе. Исходник: `src/functions/hid/hid.c`, публичный API —
+`include/nyausb/hid.h`.
+
+Функция переносимая: использует только API ядра и не зависит от контроллера
+или платформы. Report descriptor задаётся приложением как `nyausb_rom_t`
+(подходит для RAM, flash и AVR `PROGMEM`).
+
+## Интерфейс и эндпоинты
+
+| Элемент | Значение |
+|---|---|
+| Interface | class `0x03` HID, subclass/protocol из конфигурации |
+| HID descriptor | 9 байт (`bcdHID = 1.11`, один report descriptor) |
+| Report descriptor | `config.report_desc` (ROM-источник, длина `wDescriptorLength`) |
+| Interrupt IN | `config.in_max_packet` байт, `config.interval` (0 → 10 мс) |
+| Interrupt OUT | опционально, если `config.out_max_packet != 0`; тот же интервал |
+
+Функция занимает один интерфейс; HID не использует IAD. При необходимости
+несколько HID-устройств (например, клавиатура + мышь) собираются как
+несколько экземпляров функции в составном устройстве.
+
+## Конфигурация
+
+```c
+typedef struct nyausb_hid_config {
+    nyausb_rom_t report_desc;      /* обязательно: size > 0, read != NULL */
+    nyausb_rom_t interface_string; /* необязательная строка интерфейса */
+    uint8_t subclass;              /* 0 = none, 1 = boot */
+    uint8_t protocol;              /* 0 = none, 1 = keyboard, 2 = mouse */
+    uint8_t in_max_packet;         /* 1..64 и <= NYAUSB_HID_IN_BUFFER_SIZE */
+    uint8_t out_max_packet;        /* 0 = без OUT, иначе 1..64 */
+    uint8_t interval;              /* 0 -> 10 мс */
+    uint8_t country_code;          /* bCountryCode */
+} nyausb_hid_config_t;
+```
+
+Ограничения проверяются в `describe()`: пустой report descriptor, нулевой или
+слишком большой packet size, неверные subclass/protocol (boot protocol
+допустим только при `subclass = 1`) возвращают ошибку инициализации.
+
+Размеры внутренних буферов задаются в `include/nyausb/config.h`:
+
+- `NYAUSB_HID_CTRL_BUFFER_SIZE` (по умолчанию 64) — data stage для
+  `SET_REPORT` / `GET_REPORT`;
+- `NYAUSB_HID_IN_BUFFER_SIZE` (64) — staging входного interrupt IN отчёта;
+- `NYAUSB_HID_OUT_BUFFER_SIZE` (64) — буфер interrupt OUT отчёта.
+
+Для простого HID на AVR можно уменьшить буферы до 8 байт через compile
+definitions.
+
+## Инициализация
+
+```c
+static nyausb_hid_t hid;
+static nyausb_device_t dev;
+
+static const uint8_t report_desc[] = { /* ... HID report descriptor ... */ };
+
+nyausb_hid_config_t hc;
+memset(&hc, 0, sizeof(hc));
+hc.report_desc = nyausb_rom_ram(report_desc, sizeof(report_desc));
+hc.subclass = NYAUSB_HID_SUBCLASS_BOOT;
+hc.protocol = NYAUSB_HID_PROTOCOL_KEYBOARD;
+hc.in_max_packet = 8;
+hc.out_max_packet = 8; /* опционально, например LED-отчёты */
+hc.interval = 10;
+
+nyausb_hid_init(&hid, &app_ctx, &hc);
+hid.callbacks.in_done = on_in_done;
+hid.callbacks.out_ready = on_out_ready;
+hid.callbacks.get_report = on_get_report; /* опционально */
+hid.callbacks.set_report = on_set_report; /* опционально */
+
+nyausb_function_t *functions[] = { &hid.function };
+nyausb_init(&dev, &backend, &device_cfg, functions, 1u);
+nyausb_set_connected(&dev, true);
+```
+
+## API
+
+| Функция | Назначение |
+|---|---|
+| `nyausb_hid_init(hid, user, config)` | Инициализация объекта функции до `nyausb_init()` |
+| `nyausb_hid_write(hid, data, len)` | Отправить один входной отчёт (копируется во внутренний буфер). `NYAUSB_OK` — принят; `NYAUSB_ERR_BUSY` — предыдущий ещё в полёте; `NYAUSB_ERR_STATE` — устройство не сконфигурировано; `NYAUSB_ERR_INVALID` — неверная длина/указатель |
+| `nyausb_hid_is_configured(hid)` | true между `configured(true)` и `configured(false)`/reset |
+| `nyausb_hid_in_busy(hid)` | true, пока входной отчёт в полёте |
+| `nyausb_hid_idle(hid)` | Текущий idle rate (единицы 4 мс, 0 — бесконечно) |
+| `nyausb_hid_protocol(hid)` | Текущий протокол: 0 — boot, 1 — report |
+
+Колбэки (`nyausb_hid_callbacks_t`):
+
+- `in_done(hid, user, status, transferred)` — завершение interrupt IN
+  (`status` — `NYAUSB_XFER_*`);
+- `out_ready(hid, user, data, len)` — получен выходной отчёт на interrupt OUT;
+- `get_report(hid, user, report_type, report_id, buf, max_len)` — заполнить
+  `buf` (≤ `max_len` байт) и вернуть длину; без callback `GET_REPORT` → STALL;
+- `set_report(hid, user, report_type, report_id, data, len)` — получен
+  control `SET_REPORT`; без callback `SET_REPORT` → STALL.
+
+После завершения `OUT`-отчёта (кроме `STALL`) функция автоматически
+перевзводит interrupt OUT; после `SET_FEATURE(ENDPOINT_HALT)` —
+перевзводит после `CLEAR_FEATURE`. При конфигурировании/сбросе `idle`
+сбрасывается в 0, `protocol` — в 1 (Report Protocol).
+
+## Class-запросы
+
+`GET_DESCRIPTOR` для HID-дескриптора (`0x21`) и report descriptor (`0x22`) —
+это **standard** interface-запрос (`bmRequestType = 0x81`, `wValue` =
+`0x2100` / `0x2200`, `wIndex` = номер интерфейса), как указано в HID 1.11
+§7.1.1. Ядро маршрутизирует его в `hid_control`.
+
+Остальные запросы — class interface (`bmRequestType = 0xA1` IN / `0x21` OUT):
+
+| bRequest | Направление | Поведение |
+|---|---|---|
+| `0x01` `GET_REPORT` | IN | `wValue` = report type (1 input, 2 output, 3 feature) + report ID; вызывает `get_report` |
+| `0x02` `GET_IDLE` | IN | Возвращает 1 байт `idle` |
+| `0x03` `GET_PROTOCOL` | IN | Только boot-интерфейс; возвращает `protocol` (1 байт) |
+| `0x09` `SET_REPORT` | OUT | `wValue` = type + ID, data stage 1..`NYAUSB_HID_CTRL_BUFFER_SIZE`; вызывает `set_report` |
+| `0x0A` `SET_IDLE` | без данных | `idle = wValue >> 8` |
+| `0x0B` `SET_PROTOCOL` | без данных | Только boot-интерфейс; `wValue` 0/1 |
+
+Неизвестные запросы, неверный интерфейс/тип/индекс, неверные report type,
+слишком длинный `SET_REPORT`, короткий data stage или отсутствие
+соответствующего callback приводят к STALL на EP0.
+
+## Ограничения
+
+- Один входной отчёт в полёте; несколько отчётов подряд — по `in_done` или
+  опросу `nyausb_hid_in_busy()`.
+- Один интерфейс и один report descriptor; Report ID не интерпретируются
+  функцией (приложение само формирует/разбирает отчёты, включая Report ID в
+  данных).
+- `idle` только хранится и отдаётся по `GET_IDLE`; периодическая отправка
+  отчётов по idle rate — задача приложения.
+- `GET_REPORT`/`SET_REPORT` требуют колбэков; без них STALL.
+- ISO и HID boot-протоколы клавиатуры/мыши поддерживаются только на уровне
+  дескрипторов/запросов; преобразование отчётов boot/report выполняет
+  приложение.
+- Максимальный размер пакета — 64 байта (ограничение текущих бэкендов и
+  буферов по умолчанию).
+
+## Проверка
+
+- Host-тесты: `tests/host/test_hid.c`, CTest-имя `nyausb.hid` (8 сценариев:
+  дескрипторы/перечисление, in-only + строка, невалидные конфиги,
+  class-запросы, IN-отчёты, OUT-отчёты + halt/clear, non-boot protocol STALL,
+  composite из двух HID).
+- Hardware smoke: `tests/hardware/esp32s3/hid` (vendor-defined HID
+  `1209:0004`, 8-байтные Input/Output/Feature без Report ID, эхо OUT→IN и
+  Feature GET/SET) + `tools/host/hid_smoke.py` (Windows HID API через
+  `ctypes`/`hid.dll`). Проверено на ESP32-S3: открытие HID-коллекции,
+  `HidD_SetFeature`/`HidD_GetFeature`, `WriteFile` → interrupt OUT → эхо →
+  `ReadFile` (interrupt IN) — 0 ошибок.
+- Дополнительно HID прошёл на ESP32-S3 после исправления standard
+  `GET_DESCRIPTOR` (`0x81`): Windows HID-драйвер успешно запускает устройство
+  (`USB\VID_1209&PID_0004`, HIDClass, `CM_PROB_NONE`).

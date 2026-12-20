@@ -10,3 +10,16 @@ set_target_properties(nyausb_cdc_acm PROPERTIES
     OUTPUT_NAME nyausb_cdc_acm
 )
 nyausb_enable_warnings(nyausb_cdc_acm)
+
+add_library(nyausb_hid STATIC
+    hid/hid.c
+)
+add_library(nyausb::hid ALIAS nyausb_hid)
+
+target_link_libraries(nyausb_hid PUBLIC nyausb::core)
+target_compile_features(nyausb_hid PUBLIC c_std_11)
+set_target_properties(nyausb_hid PROPERTIES
+    C_EXTENSIONS OFF
+    OUTPUT_NAME nyausb_hid
+)
+nyausb_enable_warnings(nyausb_hid)

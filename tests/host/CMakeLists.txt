@@ -41,3 +41,14 @@ set_target_properties(nyausb_conformance_tests PROPERTIES C_EXTENSIONS OFF)
 nyausb_enable_warnings(nyausb_conformance_tests)
 
 add_test(NAME nyausb.conformance COMMAND nyausb_conformance_tests)
+
+add_executable(nyausb_hid_tests test_hid.c)
+target_link_libraries(nyausb_hid_tests PRIVATE
+    nyausb::test_support
+    nyausb::hid
+    nyausb::core
+)
+set_target_properties(nyausb_hid_tests PROPERTIES C_EXTENSIONS OFF)
+nyausb_enable_warnings(nyausb_hid_tests)
+
+add_test(NAME nyausb.hid COMMAND nyausb_hid_tests)

@@ -13,6 +13,9 @@
 - ядро устройства, EP0 state machine, стандартные запросы, сборка дескрипторов,
   эндпоинты и составные устройства;
 - функция CDC-ACM (`nyausb::cdc_acm`);
+- функция HID (`nyausb::hid`): generic/boot HID с interrupt IN/OUT,
+  report descriptor из ROM, class-запросы, `GET_REPORT`/`SET_REPORT`;
+  host-тесты `nyausb.hid` и hardware smoke на ESP32-S3 (`1209:0004`);
 - виртуальный бэкенд/хост и host-тесты логики на ПК;
 - conformance-девайс для проверки бэкендов/контроллеров и хост-скрипт для
   реального ПК;
@@ -32,8 +35,8 @@
   CH32V307 (`port/soc/wch32v307/`): на CH32V307 conformance-набор проходит
   9/9, CDC-эхо 13/64/100/300 байт работает;
 - все запланированные аппаратные бэкенды (ESP32-S3, STM32F4, AVR, STM32F1,
-  WCH32V307) реализованы и проверены; следующие функции (`hid`, `msc`,
-  `midi`, `audio`, ...) ещё не реализованы.
+  WCH32V307) реализованы и проверены; из функций готовы CDC-ACM и HID,
+  следующие (`msc`, `midi`, `audio`, ...) ещё не реализованы.
 
 ## Документация
 
@@ -41,6 +44,7 @@
 - [ADR 0001: переносимое ядро и бэкенд контроллера](docs/adr/0001-portable-core-controller-backend.md)
 - [Руководство по портированию и conformance-набор](docs/porting.md)
 - [CDC-ACM](docs/functions/cdc_acm.md)
+- [HID](docs/functions/hid.md)
 
 ## Сборка и тесты на ПК
 
@@ -85,6 +89,7 @@ target_link_libraries(app PRIVATE
 |---|---|
 | `nyausb::core` | Переносимое ядро USB-устройства |
 | `nyausb::cdc_acm` | Функция CDC-ACM (виртуальный COM-порт) |
+| `nyausb::hid` | Функция HID (клавиатура/мышь/произвольный HID) |
 | `nyausb::test_support` | Виртуальный бэкенд, хост и тестовая функция (только для host-тестов) |
 | `nyausb::conformance_device` | Vendor-функция для проверки бэкенда/контроллера (тестовые прошивки и host-тесты) |
 
@@ -100,18 +105,20 @@ definitions или собственным заголовком через CMake-
   `NYAUSB_MAX_ENDPOINTS=8`, `NYAUSB_MAX_STRINGS=8`;
 - `NYAUSB_CONFIG_DESC_MAX=256`, `NYAUSB_EP0_PACKET_MAX=64`;
 - `NYAUSB_CDC_ACM_RX_BUFFER_SIZE=128`, `NYAUSB_CDC_ACM_TX_BUFFER_SIZE=128`
-  (минимум 64).
+  (минимум 64);
+- `NYAUSB_HID_CTRL_BUFFER_SIZE=64`, `NYAUSB_HID_IN_BUFFER_SIZE=64`,
+  `NYAUSB_HID_OUT_BUFFER_SIZE=64` (можно уменьшить для простого HID на AVR).
 
 ## Структура репозитория
 
 ```text
 include/nyausb/      публичные заголовки: устройство, функции, бэкенд, ROM, контроль
 src/core/            переносимое ядро устройства
-src/functions/       переносимые USB-функции (пока cdc_acm)
-tests/host/          тесты логики на ПК (nyausb.host, nyausb.cdc_acm, nyausb.conformance)
+src/functions/       переносимые USB-функции (cdc_acm, hid)
+tests/host/          тесты логики на ПК (nyausb.host, nyausb.cdc_acm, nyausb.conformance, nyausb.hid)
 tests/host/support/  mock_backend, vhost, тестовая vendor-функция
 tests/conformance/   conformance_device.[ch] для проверки бэкендов
-tests/hardware/      прошивки: esp32s3/, stm32f4/, stm32f1/, avr/, wch32v307/ (conformance + cdc_acm)
+tests/hardware/      прошивки: esp32s3/, stm32f4/, stm32f1/, avr/, wch32v307/ (conformance, cdc_acm, esp32s3/hid)
 port/controller/dwc2/ общий контроллерный слой Synopsys DWC2 (slave, без DMA)
 port/controller/avr_usb/ контроллерный слой AVR USB (single-bank, polling FIFO)
 port/controller/stm32_usb_fs/ контроллерный слой STM32 USB FS (PMA + BTABLE)
@@ -121,7 +128,7 @@ port/soc/stm32f4/    SoC-обвязка STM32F4 (CMSIS, OTG FS)
 port/soc/stm32f1/    SoC-обвязка STM32F1 (USB FS, PA11/PA12, NVIC)
 port/soc/atmega32u4/ SoC-обвязка ATmega32U4 (PLL 48 МГц, USB_GEN/USB_COM)
 port/soc/wch32v307/  SoC-обвязка CH32V307 (WCH USBFS, RCC, PFIC/NVIC)
-tools/host/          conformance_usb.py (pyusb), cdc_echo.py (pyserial) для проверки на ПК
+tools/host/          conformance_usb.py (pyusb), cdc_echo.py (pyserial), hid_smoke.py (Windows HID API)
 docs/                архитектура, ADR, портирование, описание функций
 ```
 
@@ -153,6 +160,18 @@ python tools/host/conformance_usb.py --vid 0x1209 --pid 0x0002
 ```
 
 На ESP32-S3 скрипт проходит 9/9 сценариев.
+
+HID smoke-прошивка (`tests/hardware/esp32s3/hid`, `1209:0004`) —
+vendor-defined HID с 8-байтными Input/Output/Feature отчётами без Report ID:
+OUT-отчёт эхом возвращается в IN, Feature-отчёт доступен через
+`GET_REPORT`/`SET_REPORT`. Проверка на Windows (HID API через `ctypes`):
+
+```sh
+python tools/host/hid_smoke.py --vid 0x1209 --pid 0x0004
+```
+
+Устройство определяется Windows как HIDClass, feature-отчёт и эхо
+OUT→IN проходят (0 ошибок). Подробности — в [docs/functions/hid.md](docs/functions/hid.md).
 
 ### STM32F4 (STM32F411, OTG FS)
 

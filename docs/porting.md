@@ -245,6 +245,22 @@ VID/PID (`--vid 0x1209 --pid 0x0001`) или принимает `--port`, отп
 шаблоны 13/64/100/300 байт (`--sizes`) и сверяет эхо. Возвращает ненулевой
 код при расхождении. Проверено на ESP32-S3, STM32F411 и ATmega32U4.
 
+### 4.6. Smoke-проверка HID
+
+Для прошивок `tests/hardware/<soc>/hid` (пример —
+`tests/hardware/esp32s3/hid`) используется `tools/host/hid_smoke.py` на
+Windows HID API (`ctypes`/`hid.dll`). Прошивка `1209:0004` — vendor-defined
+HID с 8-байтными Input/Output/Feature отчётами без Report ID: OUT-отчёт
+эхом возвращается в IN, Feature-отчёт хранится в устройстве и доступен
+через `SET_REPORT`/`GET_REPORT`.
+
+Скрипт находит HID-коллекцию по VID/PID, проверяет feature
+`HidD_SetFeature`/`HidD_GetFeature`, затем два output-отчёта через
+`WriteFile` (interrupt OUT) и их эхо через `ReadFile` (interrupt IN).
+Проверено на ESP32-S3: 0 ошибок. Важно: HID-дескриптор и report descriptor
+запрашиваются **standard** interface-запросом `GET_DESCRIPTOR` (`0x81`), а не
+class-запросом; это учтено в `nyausb::hid`.
+
 ## 5. Особенности платформ
 
 ### ESP32-S3 (DWC2) — реализовано

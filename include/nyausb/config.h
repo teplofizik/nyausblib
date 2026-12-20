@@ -62,4 +62,15 @@
 #define NYAUSB_CDC_ACM_TX_BUFFER_SIZE 128
 #endif
 
+/* HID function buffers: control data stage, interrupt IN and OUT staging. */
+#ifndef NYAUSB_HID_CTRL_BUFFER_SIZE
+#define NYAUSB_HID_CTRL_BUFFER_SIZE 64
+#endif
+#ifndef NYAUSB_HID_IN_BUFFER_SIZE
+#define NYAUSB_HID_IN_BUFFER_SIZE 64
+#endif
+#ifndef NYAUSB_HID_OUT_BUFFER_SIZE
+#define NYAUSB_HID_OUT_BUFFER_SIZE 64
+#endif
+
 #endif /* NYAUSB_CONFIG_H */

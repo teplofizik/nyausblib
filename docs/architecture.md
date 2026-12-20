@@ -778,6 +778,16 @@ docs/               архитектура, ADR, портирование, фу�
    уведомления Serial State, bulk IN/OUT, кольцевые буферы, backpressure и
    отложенный ZLP. Полное покрытие на хосте (`nyausb.cdc_acm`), описание —
    в [docs/functions/cdc_acm.md](functions/cdc_acm.md).
+
+   **HID (выполнено):** `src/functions/hid/hid.c`, `include/nyausb/hid.h`.
+   Один HID-интерфейс, report descriptor из `nyausb_rom_t`, interrupt IN и
+   опциональный interrupt OUT, standard `GET_DESCRIPTOR` (0x81) для
+   HID/report дескрипторов, class-запросы `GET_IDLE/SET_IDLE`,
+   `GET_PROTOCOL/SET_PROTOCOL` (boot), опциональные `GET_REPORT/SET_REPORT`.
+   Host-тесты `nyausb.hid` (8 сценариев), hardware smoke на ESP32-S3
+   (`tests/hardware/esp32s3/hid`, `1209:0004`): feature GET/SET и эхо
+   OUT→IN через Windows HID API (`tools/host/hid_smoke.py`) — 0 ошибок.
+   Описание — в [docs/functions/hid.md](functions/hid.md).
 3. **Conformance-набор бэкенда (выполнено для виртуального хоста).**
    `tests/conformance/conformance_device.c` + `tests/host/test_conformance.c`:
    протокол проверки контроллера/бэкенда, не зависящий от HID/CDC/MSC.
@@ -838,7 +848,7 @@ docs/               архитектура, ADR, портирование, фу�
    conformance 9/9, CDC-эхо 4/4; USBFS-порт подключается отдельным кабелем
    от WCH-Link.
 9. **Дальше:**
-   HID, MIDI, MSC, Audio UAC1 (с ISO-расширением), network, AVRISP как сервис,
+   MSC, MIDI, Audio UAC1 (с ISO-расширением), network, AVRISP как сервис,
    составные устройства.
 
 Критерий готовности функции: вся протокольная логика покрыта host-тестами;
