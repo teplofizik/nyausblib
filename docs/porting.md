@@ -360,7 +360,8 @@ IRQ, критические секции); логика контроллера �
   playback stereo 48 кГц (I2S2 → PCM5102A, PLLI2S 384/25/5 → 48 кГц) и
   capture stereo 48 кГц (I2S1 → INMP441); DMA1 Stream4 (TX) и DMA2 Stream0
   (RX), двойная буферизация по 1 мс; громкость — программное затухание
-  −80…0 дБ с шагом 3 дБ. Для сборки нужен `stm32f4xx_hal_i2s_ex.c`
+  0…80 дБ с шагом 3 дБ (слайдер UAC −127…+127 дБ сжимается в этот диапазон).
+  Для сборки нужен `stm32f4xx_hal_i2s_ex.c`
   (иначе `HAL_I2S_Init` ссылается на `HAL_I2SEx_FullDuplex_IRQHandler`).
 
 ### STM32F1 (USB FS device, PMA + BTABLE) — реализовано (STM32F103C8/CB)

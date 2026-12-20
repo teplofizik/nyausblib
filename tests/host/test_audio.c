@@ -457,11 +457,11 @@ static void test_controls(void)
     CHECK_EQ(NYAUSB_OK, vhost_control(&f.dev, &f.mock, RT_CLASS_IF_IN,
         NYAUSB_AUDIO_REQ_GET_MIN, 0x0200u, unit_play, 2u, NULL, 0u, &r));
     CHECK_EQ(0x00u, r.data[0]);
-    CHECK_EQ(0xB0u, r.data[1]);
+    CHECK_EQ(0x81u, r.data[1]);
     CHECK_EQ(NYAUSB_OK, vhost_control(&f.dev, &f.mock, RT_CLASS_IF_IN,
         NYAUSB_AUDIO_REQ_GET_MAX, 0x0200u, unit_play, 2u, NULL, 0u, &r));
     CHECK_EQ(0x00u, r.data[0]);
-    CHECK_EQ(0x00u, r.data[1]);
+    CHECK_EQ(0x7Fu, r.data[1]);
     CHECK_EQ(NYAUSB_OK, vhost_control(&f.dev, &f.mock, RT_CLASS_IF_IN,
         NYAUSB_AUDIO_REQ_GET_RES, 0x0200u, unit_play, 2u, NULL, 0u, &r));
     CHECK_EQ(0x00u, r.data[0]);

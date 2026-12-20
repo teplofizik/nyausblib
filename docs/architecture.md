@@ -819,7 +819,7 @@ docs/               архитектура, ADR, портирование, фу�
 
    **Audio UAC1 (выполнено, host-тесты + hardware):** `src/functions/audio/audio.c`,
    `include/nyausb/audio.h`. AudioControl interface (header, Input/Output
-   Terminals, Feature Unit с mute/volume −80…0 дБ) и AudioStreaming interfaces
+   Terminals, Feature Unit с mute/volume) и AudioStreaming interfaces
    (alt 0/1, AS General, Type I PCM 16 бит, 44.1/48 кГц, ISO OUT playback
    и ISO IN capture). Sampling frequency, mute и volume обрабатываются как
    UAC1 class-запросы; ядро пропускает Entity ID в старшем байте wIndex для

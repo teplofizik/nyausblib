@@ -601,10 +601,10 @@ static nyausb_status_t audio_control(nyausb_function_t *fn,
                 return audio_reply_volume(audio, ctl, (uint16_t)vol);
             }
             if (req == NYAUSB_AUDIO_REQ_GET_MIN && in) {
-                return audio_reply_volume(audio, ctl, 0xB000u); /* -80 dB */
+                return audio_reply_volume(audio, ctl, 0x8100u); /* -127 dB */
             }
             if (req == NYAUSB_AUDIO_REQ_GET_MAX && in) {
-                return audio_reply_volume(audio, ctl, 0x0000u); /* 0 dB */
+                return audio_reply_volume(audio, ctl, 0x7F00u); /* +127 dB */
             }
             if (req == NYAUSB_AUDIO_REQ_GET_RES && in) {
                 return audio_reply_volume(audio, ctl, 0x0100u); /* 1 dB */

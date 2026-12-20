@@ -26,7 +26,7 @@
   signature/osccal, chip erase, SPI multi), host-тесты `nyausb.avrisp`;
 - функция Audio UAC1 (`nyausb::audio`): AudioControl + AudioStreaming
   интерфейсы, ISO OUT playback и ISO IN capture (PCM 16 бит, 44.1/48 кГц),
-  sampling frequency, mute/volume (−80…0 дБ), host-тесты `nyausb.audio`;
+  sampling frequency, mute/volume, host-тесты `nyausb.audio`;
   hardware проверен на ESP32-S3 (`tests/hardware/esp32s3/audio`, `1209:0008`,
   I2S/STA339BWS + ADC-микрофон) и STM32F411 (`tests/hardware/stm32f4/audio`,
   `1209:0009`, I2S2/PCM5102A + I2S1/INMP441);

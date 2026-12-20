@@ -459,15 +459,21 @@ static void cb_control(nyausb_audio_t *audio, void *user, bool capture_path,
         return;
     }
     s_play_mute = (mute != 0u) ? 1u : 0u;
-    /* UAC volume in 1/256 dB -> attenuation 0..80 dB (3 dB resolution). */
-    if (volume < 0) {
-        int32_t db = (-(int32_t)volume + 128) / 256;
-        if (db > 80) {
-            db = 80;
+    /*
+     * Windows maps the UAC slider to [-127..+127] dB (1/256 dB). Compress
+     * the whole slider into attenuation 0..80 dB so 0..100% of the slider
+     * changes the volume linearly.
+     */
+    {
+        int32_t span = 32512 - (int32_t)volume;
+        int32_t db;
+        if (span < 0) {
+            span = 0;
+        } else if (span > 65024) {
+            span = 65024;
         }
+        db = (span * 80) / 65024;
         s_vol_db = (uint8_t)db;
-    } else {
-        s_vol_db = 0u;
     }
 }
 
@@ -512,8 +518,8 @@ int main(void)
     s_audio.callbacks.playback = cb_playback;
     s_audio.callbacks.capture = cb_capture;
     s_audio.callbacks.control_changed = cb_control;
-    s_audio.play_volume = 0; /* 0 dB: full 16-bit level to the DAC */
-    s_vol_db = 0u;
+    s_audio.play_volume = 0; /* middle of UAC volume range */
+    s_vol_db = 40u;          /* ~-40 dB attenuation until host sets volume */
     functions[0] = &s_audio.function;
 
     memset(&s_cfg, 0, sizeof(s_cfg));

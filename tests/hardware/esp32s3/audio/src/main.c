@@ -106,30 +106,34 @@ static esp_err_t amp_write(uint8_t reg, uint8_t value)
 static void amp_set_volume(void)
 {
     /*
-     * STA339BWS C3VOL: 0x00 = +48 dB, 0x60 = 0 dB, 0x61..0xD7 = -0.5 dB
-     * steps down to -59.5 dB, 0xD8..0xEC = -60..-80 dB, 0xFF = hard mute.
-     * Clamp UAC volume to [-80 dB, 0 dB] to avoid the huge positive gain.
+     * Windows maps the UAC volume slider to [-127..+127] dB (1/256 dB).
+     * Compress the whole slider into a safe physical attenuation range
+     * [6..80] dB so 0..100% of the Windows slider is useful and the top
+     * is 6 dB below the amplifier's 0 dB gain to avoid high-volume ringing.
+     * STA339BWS C3VOL: 0x60 = 0 dB, 0x61..0xD7 = -0.5 dB steps to -59.5 dB,
+     * 0xD8..0xEC = -60..-80 dB, 0xFF = hard mute.
      */
     uint8_t reg;
 
     if (s_amp_mute != 0u) {
         reg = 0xFFu;
     } else {
-        int32_t v = (int32_t)s_audio.play_volume; /* 1/256 dB */
-        uint32_t att;
-        if (v >= 0) {
-            reg = 0x60u; /* cap at 0 dB */
+        int32_t v = (int32_t)s_audio.play_volume; /* 1/256 dB, -32512..32512 */
+        int32_t span = 32512 - v;
+        int32_t att_db;
+        if (span < 0) {
+            span = 0;
+        } else if (span > 65024) {
+            span = 65024;
+        }
+        att_db = 6 + (span * 74) / 65024; /* 6..80 dB attenuation */
+        if (att_db < 60) {
+            reg = (uint8_t)(0x60u + (uint32_t)att_db * 2u);
         } else {
-            att = (uint32_t)(-v);
-            if (att <= 60u * 256u) {
-                reg = (uint8_t)(0x60u + (att + 64u) / 128u);
-            } else {
-                uint32_t db = (att + 128u) / 256u;
-                if (db > 80u) {
-                    db = 80u;
-                }
-                reg = (uint8_t)(0xD8u + (db - 60u));
+            if (att_db > 80) {
+                att_db = 80;
             }
+            reg = (uint8_t)(0xD8u + (uint32_t)att_db - 60u);
         }
     }
     (void)amp_write(STA339_C3VOL, reg);
@@ -482,7 +486,7 @@ void app_main(void)
     s_audio.callbacks.playback = cb_playback;
     s_audio.callbacks.capture = cb_capture;
     s_audio.callbacks.control_changed = cb_control;
-    s_audio.play_volume = (int16_t)(-24 * 256); /* -24 dB initial */
+    s_audio.play_volume = 0; /* middle of UAC volume range (safe initial) */
 
     amp_gpio_init();
     gpio_set_level(PIN_AMP_RESET, 0);
