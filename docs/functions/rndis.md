@@ -110,3 +110,29 @@ RNDIS-команды передаются через CDC class-запросы к
 - `test_rndis_bulk` — отправка кадров 60 и 20 байт (64+40 и 64+ZLP),
   BUSY при повторной отправке, приём кадров 60 и 20 байт (включая ZLP),
   повторное взведение bulk OUT.
+
+## Microsoft OS Descriptors и проверка на Windows
+
+Для привязки RNDIS-драйвера Windows (`usbrndis6`) функция предоставляет
+Microsoft OS 1.0 дескрипторы (через опциональные `os_vendor_code`,
+`get_os_string`, `os_control` в контракте функции):
+
+- string descriptor с индексом `0xEE`: `MSFT100` + vendor code `0x01`;
+- Extended Compatible ID (device recipient, `wIndex=4`):
+  `CompatibleID = "RNDIS"`, `SubCompatibleID = "5162001"`;
+- Extended Properties (interface recipient, `wIndex=5`): пустой список.
+
+Особенности протокола, проверенные на Windows:
+
+- `RESPONSE_AVAILABLE` notification (interrupt IN) — 8 байт `{ 1, 0 }`;
+- `InformationBufferOffset` в `QUERY_CMPLT`/`SET_MSG` и `DataOffset` в
+  `REMOTE_NDIS_PACKET_MSG` отсчитываются от байта 8 (после
+  `MessageType`/`MessageLength`), а не от начала сообщения;
+- `QUERY_CMPLT` — заголовок 24 байта (без `DeviceVcHandle`);
+- `RESET_CMPLT` — 16 байт, `AddressingReset = 1`.
+
+Прошивка `tests/hardware/esp32s3/rndis` (`1209:000C`) создаёт кастомный
+`esp_netif` со стеком `ESP_NETIF_NETSTACK_DEFAULT_ETH`, DHCP-сервером
+`192.168.4.1/24` и MAC `02:12:09:00:0B:01`. Проверено на Windows: адаптер
+«Remote NDIS Compatible Device» получает по DHCP адрес `192.168.4.2`,
+`ping 192.168.4.1` проходит. Wi-Fi STA + NAPT — следующий шаг.

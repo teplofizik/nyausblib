@@ -223,8 +223,8 @@ static void test_rndis_control(void)
     CHECK_EQ(1u, mock_ep(&f.mock, 0x81u)->busy);
     CHECK_EQ(8u, mock_ep(&f.mock, 0x81u)->len);
     CHECK(read_notify(&f, notif));
-    CHECK_EQ(0u, rd32(&notif[0]));
-    CHECK_EQ(8u, rd32(&notif[4]));
+    CHECK_EQ(1u, rd32(&notif[0]));
+    CHECK_EQ(0u, rd32(&notif[4]));
     n = get_encap(&f, out, 52u);
     CHECK_EQ(52u, n);
     CHECK_EQ(0x80000002u, rd32(&out[0]));
@@ -253,40 +253,40 @@ static void test_rndis_control(void)
     send_encap(&f, msg, 28u);
     CHECK(read_notify(&f, notif));
     n = get_encap(&f, out, 64u);
-    CHECK_EQ(34u, n);
+    CHECK_EQ(30u, n);
     CHECK_EQ(0x80000004u, rd32(&out[0]));
-    CHECK_EQ(34u, rd32(&out[4]));
+    CHECK_EQ(30u, rd32(&out[4]));
     CHECK_EQ(0x101u, rd32(&out[8]));
     CHECK_EQ(0u, rd32(&out[12]));
     CHECK_EQ(6u, rd32(&out[16]));
-    CHECK_EQ(28u, rd32(&out[20]));
-    CHECK(memcmp(&out[28], f.rndis.config.mac, 6u) == 0);
+    CHECK_EQ(16u, rd32(&out[20]));
+    CHECK(memcmp(&out[24], f.rndis.config.mac, 6u) == 0);
 
     /* QUERY media connect status follows link_up. */
     f.rndis.link_up = 0u;
     wr32(&msg[8], 0x102u);
-    wr32(&msg[12], 0x00010115u);
+    wr32(&msg[12], 0x00010114u);
     send_encap(&f, msg, 28u);
     CHECK(read_notify(&f, notif));
     n = get_encap(&f, out, 64u);
-    CHECK_EQ(32u, n);
-    CHECK_EQ(1u, rd32(&out[28]));
+    CHECK_EQ(28u, n);
+    CHECK_EQ(1u, rd32(&out[24]));
     f.rndis.link_up = 1u;
     wr32(&msg[8], 0x103u);
     send_encap(&f, msg, 28u);
     CHECK(read_notify(&f, notif));
     n = get_encap(&f, out, 64u);
-    CHECK_EQ(32u, n);
-    CHECK_EQ(0u, rd32(&out[28]));
+    CHECK_EQ(28u, n);
+    CHECK_EQ(0u, rd32(&out[24]));
 
     /* SET packet filter, then QUERY it back. */
     memset(msg, 0, 32u);
     wr32(&msg[0], 0x00000005u);
     wr32(&msg[4], 32u);
     wr32(&msg[8], 0x201u);
-    wr32(&msg[12], 0x0001010Fu);
+    wr32(&msg[12], 0x0001010Eu);
     wr32(&msg[16], 4u);
-    wr32(&msg[20], 28u);
+    wr32(&msg[20], 20u); /* relative to byte 8 */
     wr32(&msg[24], 0u);
     wr32(&msg[28], 0x0000000Fu);
     send_encap(&f, msg, 32u);
@@ -303,12 +303,12 @@ static void test_rndis_control(void)
     wr32(&msg[0], 0x00000004u);
     wr32(&msg[4], 28u);
     wr32(&msg[8], 0x202u);
-    wr32(&msg[12], 0x0001010Fu);
+    wr32(&msg[12], 0x0001010Eu);
     send_encap(&f, msg, 28u);
     CHECK(read_notify(&f, notif));
     n = get_encap(&f, out, 64u);
-    CHECK_EQ(32u, n);
-    CHECK_EQ(0x0000000Fu, rd32(&out[28]));
+    CHECK_EQ(28u, n);
+    CHECK_EQ(0x0000000Fu, rd32(&out[24]));
 
     /* Unsupported OID and vendor description. */
     wr32(&msg[8], 0x203u);
@@ -316,7 +316,7 @@ static void test_rndis_control(void)
     send_encap(&f, msg, 28u);
     CHECK(read_notify(&f, notif));
     n = get_encap(&f, out, 64u);
-    CHECK_EQ(28u, n);
+    CHECK_EQ(24u, n);
     CHECK_EQ(0xC00000BBu, rd32(&out[12]));
     CHECK_EQ(0u, rd32(&out[16]));
 
@@ -325,8 +325,8 @@ static void test_rndis_control(void)
     send_encap(&f, msg, 28u);
     CHECK(read_notify(&f, notif));
     n = get_encap(&f, out, 64u);
-    CHECK_EQ(41u, n);
-    CHECK(memcmp(&out[28], "nyausb RNDIS", 13u) == 0);
+    CHECK_EQ(37u, n);
+    CHECK(memcmp(&out[24], "nyausb RNDIS", 13u) == 0);
 
     /* KEEPALIVE. */
     memset(msg, 0, 12u);
@@ -348,9 +348,10 @@ static void test_rndis_control(void)
     send_encap(&f, msg, 8u);
     CHECK(read_notify(&f, notif));
     n = get_encap(&f, out, 64u);
-    CHECK_EQ(24u, n);
+    CHECK_EQ(16u, n);
     CHECK_EQ(0x80000006u, rd32(&out[0]));
     CHECK_EQ(0u, rd32(&out[8]));
+    CHECK_EQ(1u, rd32(&out[12]));
     CHECK_EQ(0u, f.rndis.packet_filter);
 
     /* HALT: no response, no notification. */
@@ -415,7 +416,7 @@ static void test_rndis_bulk(void)
     CHECK_EQ(64u, n);
     CHECK_EQ(0x00000001u, rd32(&pkt[0]));
     CHECK_EQ(104u, rd32(&pkt[4]));
-    CHECK_EQ(44u, rd32(&pkt[8]));
+    CHECK_EQ(36u, rd32(&pkt[8]));
     CHECK_EQ(60u, rd32(&pkt[12]));
     CHECK(memcmp(&pkt[44], frame, 20u) == 0);
     CHECK_EQ(1u, mock_ep(&f.mock, 0x82u)->busy);
@@ -445,7 +446,7 @@ static void test_rndis_bulk(void)
     memset(inmsg, 0, sizeof(inmsg));
     wr32(&inmsg[0], 0x00000001u);
     wr32(&inmsg[4], 104u);
-    wr32(&inmsg[8], 44u);
+    wr32(&inmsg[8], 36u);
     wr32(&inmsg[12], 60u);
     memcpy(&inmsg[44], frame, 60u);
     send_out_packet(&f, inmsg, 64u);
@@ -462,7 +463,7 @@ static void test_rndis_bulk(void)
     memset(inmsg, 0, sizeof(inmsg));
     wr32(&inmsg[0], 0x00000001u);
     wr32(&inmsg[4], 64u);
-    wr32(&inmsg[8], 44u);
+    wr32(&inmsg[8], 36u);
     wr32(&inmsg[12], 20u);
     memcpy(&inmsg[44], frame, 20u);
     send_out_packet(&f, inmsg, 64u);
@@ -478,11 +479,86 @@ static void test_rndis_bulk(void)
     CHECK_EQ(0u, f.mock.event_overflow);
 }
 
+static void test_os_descriptors(void)
+{
+    rndis_fixture_t f;
+    vhost_result_t r;
+
+    fixture_init(&f);
+    enumerate(&f);
+
+    /* Microsoft OS string descriptor at index 0xEE. */
+    CHECK_EQ(NYAUSB_OK, vhost_control(&f.dev, &f.mock, RT_STD_DEV_IN,
+        NYAUSB_REQ_GET_DESCRIPTOR, (uint16_t)((NYAUSB_DESC_STRING << 8) | 0xEEu),
+        0u, 18u, NULL, 0u, &r));
+    CHECK_EQ(18u, r.length);
+    CHECK_EQ(18u, r.data[0]);
+    CHECK_EQ(0x03u, r.data[1]);
+    CHECK_EQ('M', r.data[2]);
+    CHECK_EQ(0u, r.data[3]);
+    CHECK_EQ('S', r.data[4]);
+    CHECK_EQ(0u, r.data[5]);
+    CHECK_EQ('F', r.data[6]);
+    CHECK_EQ(0u, r.data[7]);
+    CHECK_EQ('T', r.data[8]);
+    CHECK_EQ(0u, r.data[9]);
+    CHECK_EQ('1', r.data[10]);
+    CHECK_EQ(0u, r.data[11]);
+    CHECK_EQ('0', r.data[12]);
+    CHECK_EQ(0u, r.data[13]);
+    CHECK_EQ('0', r.data[14]);
+    CHECK_EQ(0u, r.data[15]);
+    CHECK_EQ(0x01u, r.data[16]);
+    CHECK_EQ(0x00u, r.data[17]);
+
+    /* Extended Compatible ID descriptor (device recipient, wIndex=4). */
+    CHECK_EQ(NYAUSB_OK, vhost_control(&f.dev, &f.mock, 0xC0u,
+        0x01u, 0x0000u, 0x0004u, 40u, NULL, 0u, &r));
+    CHECK_EQ(40u, r.length);
+    CHECK_EQ(40u, rd32(&r.data[0]));
+    CHECK_EQ(0x00u, r.data[4]);
+    CHECK_EQ(0x01u, r.data[5]);
+    CHECK_EQ(0x04u, r.data[6]);
+    CHECK_EQ(0x00u, r.data[7]);
+    CHECK_EQ(1u, r.data[8]);
+    CHECK_EQ(0u, r.data[16]);
+    CHECK_EQ(1u, r.data[17]);
+    CHECK(memcmp(&r.data[18], "RNDIS", 5u) == 0);
+    CHECK_EQ(0u, r.data[23]);
+    CHECK_EQ(0u, r.data[25]);
+    CHECK(memcmp(&r.data[26], "5162001", 7u) == 0);
+    CHECK_EQ(0u, r.data[33]);
+    CHECK_EQ(0u, r.data[39]);
+
+    /* Extended Properties descriptor (interface recipient, wIndex=5). */
+    CHECK_EQ(NYAUSB_OK, vhost_control(&f.dev, &f.mock, 0xC1u,
+        0x01u, 0x0000u, 0x0005u, 10u, NULL, 0u, &r));
+    CHECK_EQ(10u, r.length);
+    CHECK_EQ(10u, rd32(&r.data[0]));
+    CHECK_EQ(0x00u, r.data[4]);
+    CHECK_EQ(0x01u, r.data[5]);
+    CHECK_EQ(0x05u, r.data[6]);
+    CHECK_EQ(0x00u, r.data[7]);
+    CHECK_EQ(0x0000u, (uint16_t)(r.data[8] | ((uint16_t)r.data[9] << 8)));
+
+    /* Unknown vendor code / wrong interface must stall. */
+    CHECK_EQ(NYAUSB_ERR_STALL, vhost_control(&f.dev, &f.mock, 0xC0u,
+        0x02u, 0x0000u, 0x0004u, 40u, NULL, 0u, &r));
+    CHECK_EQ(NYAUSB_ERR_STALL, vhost_control(&f.dev, &f.mock, 0xC1u,
+        0x01u, 0x0001u, 0x0005u, 10u, NULL, 0u, &r));
+
+    nyausb_deinit(&f.dev);
+    CHECK_EQ(0u, f.mock.event_overflow);
+}
+
 int main(void)
 {
     RUN_TEST(test_descriptors);
     RUN_TEST(test_rndis_control);
     RUN_TEST(test_rndis_bulk);
+    RUN_TEST(test_os_descriptors);
     printf("\n%d failure(s)\n", g_failures);
     return (g_failures == 0) ? 0 : 1;
 }
+
+

@@ -836,8 +836,13 @@ docs/               архитектура, ADR, портирование, фу�
    interrupt IN 8; RNDIS INITIALIZE/HALT/QUERY/SET/RESET/KEEPALIVE,
    `RESPONSE_AVAILABLE` notification, OID QUERY/SET (MAC, link status,
    packet filter и др.), инкапсуляция Ethernet-кадров в
-   `REMOTE_NDIS_PACKET_MSG`. Host-тесты `nyausb.rndis` (3 сценария).
-   Hardware-проверка (ESP32-S3 Wi-Fi + CH32V307 Ethernet) — следующий шаг.
+   `REMOTE_NDIS_PACKET_MSG`. Microsoft OS Descriptors (string 0xEE,
+   CompatibleID `RNDIS`/`5162001`) через `os_vendor_code`/`get_os_string`/
+   `os_control`. Host-тесты `nyausb.rndis` (4 сценария). Hardware smoke на
+   ESP32-S3 (`tests/hardware/esp32s3/rndis`, `1209:000C`): `esp_netif` со
+   стеком `ESP_NETIF_NETSTACK_DEFAULT_ETH`, DHCP 192.168.4.1/24; Windows
+   получает 192.168.4.2, `ping 192.168.4.1` проходит. Wi-Fi STA + NAPT и
+   CH32V307 Ethernet — следующие шаги.
 3. **Conformance-набор бэкенда (выполнено для виртуального хоста).**
    `tests/conformance/conformance_device.c` + `tests/host/test_conformance.c`:
    протокол проверки контроллера/бэкенда, не зависящий от HID/CDC/MSC.

@@ -4,6 +4,13 @@
 
 #include "nyausb/rndis.h"
 
+#ifdef NYAUSB_RNDIS_DEBUG
+#include "esp_log.h"
+#define RNDIS_LOG(...) ESP_LOGI("rndis", __VA_ARGS__)
+#else
+#define RNDIS_LOG(...) ((void)0)
+#endif
+
 #define CDC_CLASS_COMM 0x02u
 #define CDC_SUBCLASS_ACM 0x02u
 #define CDC_PROTOCOL_VENDOR 0xFFu
@@ -39,13 +46,13 @@
 #define OID_GEN_RECEIVE_BLOCK_SIZE 0x0001010Bu
 #define OID_GEN_VENDOR_ID 0x0001010Cu
 #define OID_GEN_VENDOR_DESCRIPTION 0x0001010Du
-#define OID_GEN_VENDOR_DRIVER_VERSION 0x0001010Eu
-#define OID_GEN_CURRENT_PACKET_FILTER 0x0001010Fu
-#define OID_GEN_CURRENT_LOOKAHEAD 0x00010110u
-#define OID_GEN_DRIVER_VERSION 0x00010111u
-#define OID_GEN_MAXIMUM_TOTAL_SIZE 0x00010112u
-#define OID_GEN_MAC_OPTIONS 0x00010114u
-#define OID_GEN_MEDIA_CONNECT_STATUS 0x00010115u
+#define OID_GEN_CURRENT_PACKET_FILTER 0x0001010Eu
+#define OID_GEN_CURRENT_LOOKAHEAD 0x0001010Fu
+#define OID_GEN_DRIVER_VERSION 0x00010110u
+#define OID_GEN_MAXIMUM_TOTAL_SIZE 0x00010111u
+#define OID_GEN_MAC_OPTIONS 0x00010113u
+#define OID_GEN_MEDIA_CONNECT_STATUS 0x00010114u
+#define OID_GEN_VENDOR_DRIVER_VERSION 0x00010116u
 #define OID_GEN_PHYSICAL_MEDIUM 0x00010202u
 #define OID_802_3_PERMANENT_ADDRESS 0x01010101u
 #define OID_802_3_CURRENT_ADDRESS 0x01010102u
@@ -249,12 +256,16 @@ static void rndis_kick_notify(nyausb_rndis_t *rndis)
         rndis->notify_busy != 0u || rndis->notify_pending == 0u) {
         return;
     }
-    wr32(&rndis->notify_buf[0], RNDIS_RESPONSE_AVAILABLE);
-    wr32(&rndis->notify_buf[4], (uint32_t)NYAUSB_RNDIS_NOTIFY_SIZE);
+    /* RNDIS RESPONSE_AVAILABLE notification: 8 bytes { 1, 0 }. */
+    wr32(&rndis->notify_buf[0], 1u);
+    wr32(&rndis->notify_buf[4], 0u);
     if (nyausb_ep_write(rndis->ep_notify, rndis->notify_buf,
                         (uint16_t)NYAUSB_RNDIS_NOTIFY_SIZE, 0u) == NYAUSB_OK) {
         rndis->notify_busy = 1u;
         rndis->notify_pending = 0u;
+        RNDIS_LOG("RNDIS notify queued\n");
+    } else {
+        RNDIS_LOG("RNDIS notify ep_write failed\n");
     }
 }
 
@@ -299,14 +310,21 @@ static void rndis_deliver_packet(nyausb_rndis_t *rndis, uint16_t len)
 
     if (len < (uint16_t)NYAUSB_RNDIS_HEADER_SIZE ||
         rd32(&rndis->rx_buf[0]) != RNDIS_MSG_PACKET) {
+        RNDIS_LOG("deliver reject len=%u type=%08lX", (unsigned)len,
+                  (unsigned long)rd32(&rndis->rx_buf[0]));
         return;
     }
-    data_off = rd32(&rndis->rx_buf[8]);
+    /* DataOffset is relative to byte 8 (after MessageType/MessageLength). */
+    data_off = 8u + rd32(&rndis->rx_buf[8]);
     data_len = rd32(&rndis->rx_buf[12]);
+    RNDIS_LOG("deliver len=%u doff=%lu dlen=%lu cb=%u", (unsigned)len,
+              (unsigned long)data_off, (unsigned long)data_len,
+              (rndis->callbacks.frame_rx != NULL) ? 1u : 0u);
     if (data_off < (uint32_t)NYAUSB_RNDIS_HEADER_SIZE ||
         data_len > (uint32_t)NYAUSB_RNDIS_FRAME_MAX ||
         data_off > (uint32_t)len ||
         data_len > (uint32_t)len - data_off) {
+        RNDIS_LOG("deliver reject doff/dlen");
         return;
     }
     if (data_len > 0u && rndis->callbacks.frame_rx != NULL) {
@@ -318,6 +336,8 @@ static void rndis_deliver_packet(nyausb_rndis_t *rndis, uint16_t len)
 
 static void rndis_handle_out_packet(nyausb_rndis_t *rndis, uint16_t n)
 {
+    RNDIS_LOG("out pkt n=%u rx_len=%u expected=%u", (unsigned)n,
+              (unsigned)rndis->rx_len, (unsigned)rndis->rx_expected);
     if (n == 0u) {
         if (rndis->rx_len != 0u) {
             /* Unexpected ZLP in the middle of an RNDIS message. */
@@ -337,6 +357,9 @@ static void rndis_handle_out_packet(nyausb_rndis_t *rndis, uint16_t n)
     rndis->rx_len = (uint16_t)(rndis->rx_len + n);
     if (rndis->rx_expected == 0u && rndis->rx_len >= 8u) {
         uint32_t mlen = rd32(&rndis->rx_buf[4]);
+        RNDIS_LOG("out hdr type=%08lX mlen=%lu",
+                  (unsigned long)rd32(&rndis->rx_buf[0]),
+                  (unsigned long)mlen);
         if (mlen < (uint32_t)NYAUSB_RNDIS_HEADER_SIZE ||
             mlen > (uint32_t)NYAUSB_RNDIS_BUFFER_SIZE) {
             rndis->rx_len = 0u;
@@ -347,6 +370,7 @@ static void rndis_handle_out_packet(nyausb_rndis_t *rndis, uint16_t n)
     }
     if (rndis->rx_expected != 0u && rndis->rx_len >= rndis->rx_expected) {
         uint16_t total = rndis->rx_expected;
+        RNDIS_LOG("out complete total=%u", (unsigned)total);
         rndis->rx_len = 0u;
         rndis->rx_expected = 0u;
         rndis_deliver_packet(rndis, total);
@@ -422,6 +446,7 @@ static void rndis_ep_complete(nyausb_function_t *fn, nyausb_ep_t *ep,
         }
     } else if (ep == rndis->ep_notify) {
         rndis->notify_busy = 0u;
+        RNDIS_LOG("RNDIS notify complete status=%u\n", (unsigned)status);
         if (status != NYAUSB_XFER_OK) {
             rndis->notify_pending = 0u;
         }
@@ -591,10 +616,10 @@ static void rndis_handle_query(nyausb_rndis_t *rndis,
     }
     request_id = rd32(msg + 8);
     oid = rd32(msg + 12);
-    data_len = rndis_query_data(rndis, oid, &rndis->resp_buf[28],
-                                (uint16_t)(sizeof(rndis->resp_buf) - 28u));
+    data_len = rndis_query_data(rndis, oid, &rndis->resp_buf[24],
+                                (uint16_t)(sizeof(rndis->resp_buf) - 24u));
     if (data_len == 0xFFFFu) {
-        total = 28u;
+        total = 24u;
         r = rndis_resp_begin(rndis, RNDIS_MSG_COMPLETION | RNDIS_MSG_QUERY,
                              total);
         if (r == NULL) {
@@ -604,15 +629,14 @@ static void rndis_handle_query(nyausb_rndis_t *rndis,
         wr32(r + 12, RNDIS_STATUS_NOT_SUPPORTED);
         wr32(r + 16, 0u);
         wr32(r + 20, 0u);
-        wr32(r + 24, 0u);
         return;
     }
-    total = (uint16_t)(28u + data_len);
+    total = (uint16_t)(24u + data_len);
     /* rndis_resp_begin zeroes the buffer, so preserve query data. */
     {
         uint8_t tmp[NYAUSB_RNDIS_CTRL_BUFFER_SIZE];
         if (data_len > 0u) {
-            memcpy(tmp, &rndis->resp_buf[28], data_len);
+            memcpy(tmp, &rndis->resp_buf[24], data_len);
         }
         r = rndis_resp_begin(rndis, RNDIS_MSG_COMPLETION | RNDIS_MSG_QUERY,
                              total);
@@ -620,14 +644,14 @@ static void rndis_handle_query(nyausb_rndis_t *rndis,
             return;
         }
         if (data_len > 0u) {
-            memcpy(r + 28, tmp, data_len);
+            memcpy(r + 24, tmp, data_len);
         }
     }
     wr32(r + 8, request_id);
     wr32(r + 12, RNDIS_STATUS_SUCCESS);
     wr32(r + 16, (uint32_t)data_len);
-    wr32(r + 20, (data_len > 0u) ? 28u : 0u);
-    wr32(r + 24, 0u);
+    /* Offset is relative to byte 8 (after MessageType/MessageLength). */
+    wr32(r + 20, (data_len > 0u) ? 16u : 0u);
 }
 
 static void rndis_handle_set(nyausb_rndis_t *rndis,
@@ -646,9 +670,12 @@ static void rndis_handle_set(nyausb_rndis_t *rndis,
     oid = rd32(msg + 12);
     info_len = rd32(msg + 16);
     info_off = rd32(msg + 20);
-    if (info_off <= (uint32_t)len && info_len <= (uint32_t)len - info_off) {
+    /* SET buffer offset is relative to byte 8. */
+    if (info_off <= (uint32_t)len - 8u &&
+        8u + info_off <= (uint32_t)len &&
+        info_len <= (uint32_t)len - (8u + info_off)) {
         if (oid == OID_GEN_CURRENT_PACKET_FILTER && info_len >= 4u) {
-            rndis->packet_filter = rd32(msg + info_off);
+            rndis->packet_filter = rd32(msg + 8u + info_off);
         }
     }
     r = rndis_resp_begin(rndis, RNDIS_MSG_COMPLETION | RNDIS_MSG_SET, 16u);
@@ -666,11 +693,15 @@ static void rndis_process_control(nyausb_rndis_t *rndis, uint16_t len)
     uint32_t mlen;
 
     if (len < 8u) {
+        RNDIS_LOG("RNDIS control: short len=%u\n", (unsigned)len);
         return;
     }
     type = rd32(msg);
     mlen = rd32(msg + 4);
+    RNDIS_LOG("RNDIS msg type=%08lX len=%lu (rx=%u)\n",
+              (unsigned long)type, (unsigned long)mlen, (unsigned)len);
     if (mlen < 8u || mlen > (uint32_t)len) {
+        RNDIS_LOG("RNDIS msg: bad length\n");
         return;
     }
     switch (type) {
@@ -689,13 +720,11 @@ static void rndis_process_control(nyausb_rndis_t *rndis, uint16_t len)
     case RNDIS_MSG_RESET:
         {
             uint8_t *r = rndis_resp_begin(rndis,
-                RNDIS_MSG_COMPLETION | RNDIS_MSG_RESET, 24u);
+                RNDIS_MSG_COMPLETION | RNDIS_MSG_RESET, 16u);
             if (r != NULL) {
                 rndis->packet_filter = 0u;
                 wr32(r + 8, RNDIS_STATUS_SUCCESS);
-                wr32(r + 12, 0u); /* AddressingReset */
-                wr32(r + 16, 0u);
-                wr32(r + 20, 0u);
+                wr32(r + 12, 1u); /* AddressingReset */
             }
         }
         break;
@@ -710,8 +739,12 @@ static void rndis_process_control(nyausb_rndis_t *rndis, uint16_t len)
         }
         break;
     default:
+        RNDIS_LOG("RNDIS msg: unknown type\n");
         break;
     }
+    RNDIS_LOG("RNDIS resp ready=%u len=%u notify_pending=%u\n",
+              (unsigned)rndis->response_ready, (unsigned)rndis->resp_len,
+              (unsigned)rndis->notify_pending);
     rndis_kick_notify(rndis);
 }
 
@@ -725,10 +758,15 @@ static nyausb_status_t rndis_control(nyausb_function_t *fn,
     nyausb_rndis_t *rndis = (nyausb_rndis_t *)fn->ctx;
     const nyausb_setup_t *s = &ctl->setup;
 
+    RNDIS_LOG("RNDIS ctrl bm=%02X req=%02X val=%04X idx=%04X len=%u\n",
+              (unsigned)s->bmRequestType, (unsigned)s->bRequest,
+              (unsigned)s->wValue, (unsigned)s->wIndex,
+              (unsigned)s->wLength);
     if ((s->bmRequestType & NYAUSB_REQ_TYPE_MASK) !=
             NYAUSB_REQ_TYPE_CLASS ||
         (s->bmRequestType & NYAUSB_REQ_RECIP_MASK) !=
             NYAUSB_REQ_RECIP_INTERFACE) {
+        RNDIS_LOG("RNDIS ctrl: not class/interface\n");
         return NYAUSB_ERR_INVALID;
     }
     if ((s->wIndex & 0xFF00u) != 0u ||
@@ -769,6 +807,7 @@ static nyausb_status_t rndis_control_data(nyausb_function_t *fn,
         return NYAUSB_ERR_INVALID;
     }
     rndis->ctrl_pending = 0u;
+    RNDIS_LOG("RNDIS control OUT len=%u\n", (unsigned)len);
     if (data != rndis->ctrl_buf) {
         memcpy(rndis->ctrl_buf, data, len);
     }
@@ -776,10 +815,74 @@ static nyausb_status_t rndis_control_data(nyausb_function_t *fn,
     return NYAUSB_OK;
 }
 
+/* ------------------------------------------------------------------------- */
+/* Microsoft OS 1.0 descriptors (CompatibleID RNDIS / 5162001)               */
+/* ------------------------------------------------------------------------- */
+
+#define MS_OS_VENDOR_CODE 0x01u
+
+static const uint8_t rndis_os_string[] = {
+    18u, 0x03u,
+    'M', 0u, 'S', 0u, 'F', 0u, 'T', 0u, '1', 0u, '0', 0u, '0', 0u,
+    MS_OS_VENDOR_CODE, 0x00u
+};
+
+static const uint8_t rndis_ext_props[] = {
+    10u, 0x00u, 0x00u, 0x00u, /* dwLength */
+    0x00u, 0x01u,             /* bcdVersion 1.00 */
+    0x05u, 0x00u,             /* wIndex = extended properties */
+    0x00u, 0x00u              /* wCount = 0 */
+};
+
+static nyausb_status_t rndis_get_os_string(nyausb_function_t *fn,
+                                           nyausb_control_t *ctl)
+{
+    (void)fn;
+    return nyausb_ctl_reply_ram(ctl, rndis_os_string,
+                                (uint16_t)sizeof(rndis_os_string));
+}
+
+static nyausb_status_t rndis_os_control(nyausb_function_t *fn,
+                                        nyausb_control_t *ctl)
+{
+    nyausb_rndis_t *rndis = (nyausb_rndis_t *)fn->ctx;
+    const nyausb_setup_t *s = &ctl->setup;
+    uint8_t recip = (uint8_t)(s->bmRequestType & NYAUSB_REQ_RECIP_MASK);
+
+    if ((s->bmRequestType & NYAUSB_REQ_TYPE_MASK) !=
+            NYAUSB_REQ_TYPE_VENDOR ||
+        !nyausb_ctl_is_in(ctl) || s->bRequest != MS_OS_VENDOR_CODE ||
+        (s->wValue & 0xFF00u) != 0u) {
+        return NYAUSB_ERR_INVALID;
+    }
+    if (recip == NYAUSB_REQ_RECIP_DEVICE && s->wIndex == 0x0004u) {
+        uint8_t *desc = rndis->os_compat_buf;
+        memset(desc, 0, sizeof(rndis->os_compat_buf));
+        wr32(&desc[0], 40u);      /* dwLength */
+        desc[4] = 0x00u;          /* bcdVersion 1.00 */
+        desc[5] = 0x01u;
+        desc[6] = 0x04u;          /* bDescriptorIndex */
+        desc[8] = 0x01u;          /* bCount */
+        desc[16] = rndis->comm_interface;
+        desc[17] = 0x01u;         /* bReserved1 */
+        memcpy(&desc[18], "RNDIS", 6u);
+        memcpy(&desc[26], "5162001", 8u);
+        return nyausb_ctl_reply_ram(ctl, desc,
+                                    (uint16_t)sizeof(rndis->os_compat_buf));
+    }
+    if (recip == NYAUSB_REQ_RECIP_INTERFACE && s->wIndex == 0x0005u &&
+        (uint8_t)(s->wValue & 0xFFu) == rndis->comm_interface) {
+        return nyausb_ctl_reply_ram(ctl, rndis_ext_props,
+                                    (uint16_t)sizeof(rndis_ext_props));
+    }
+    return NYAUSB_ERR_INVALID;
+}
+
 static const nyausb_function_ops_t rndis_ops = {
     rndis_declare, rndis_describe, rndis_control, rndis_control_data,
     rndis_configured, rndis_set_interface, rndis_ep_complete, rndis_ep_halt,
-    NULL, NULL, NULL
+    NULL, NULL, NULL,
+    MS_OS_VENDOR_CODE, rndis_get_os_string, rndis_os_control
 };
 
 /* ------------------------------------------------------------------------- */
@@ -840,7 +943,7 @@ nyausb_status_t nyausb_rndis_send(nyausb_rndis_t *rndis,
     memset(rndis->tx_buf, 0, NYAUSB_RNDIS_HEADER_SIZE);
     wr32(&rndis->tx_buf[0], RNDIS_MSG_PACKET);
     wr32(&rndis->tx_buf[4], (uint32_t)total);
-    wr32(&rndis->tx_buf[8], (uint32_t)NYAUSB_RNDIS_HEADER_SIZE);
+    wr32(&rndis->tx_buf[8], (uint32_t)(NYAUSB_RNDIS_HEADER_SIZE - 8u));
     wr32(&rndis->tx_buf[12], (uint32_t)len);
     memcpy(&rndis->tx_buf[NYAUSB_RNDIS_HEADER_SIZE], src, len);
     rndis->tx_len = total;

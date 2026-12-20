@@ -78,6 +78,7 @@ struct nyausb_rndis {
     uint8_t resp_buf[NYAUSB_RNDIS_CTRL_BUFFER_SIZE];
 
     uint8_t notify_buf[NYAUSB_RNDIS_NOTIFY_SIZE];
+    uint8_t os_compat_buf[40];
 
     nyausb_ep_t *ep_notify;
     nyausb_ep_t *ep_in;

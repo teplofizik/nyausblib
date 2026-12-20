@@ -73,6 +73,18 @@ typedef struct nyausb_function_ops {
     void (*sof)(struct nyausb_function *fn, uint16_t frame);
     void (*suspend)(struct nyausb_function *fn);
     void (*resume)(struct nyausb_function *fn);
+
+    /*
+     * Optional Microsoft OS 1.0 descriptor support. os_vendor_code != 0
+     * enables returning the OS string descriptor (0xEE) via get_os_string()
+     * and handling vendor requests with bRequest == os_vendor_code via
+     * os_control(). Both callbacks use nyausb_ctl_reply_ram().
+     */
+    uint8_t os_vendor_code;
+    nyausb_status_t (*get_os_string)(struct nyausb_function *fn,
+                                     nyausb_control_t *ctl);
+    nyausb_status_t (*os_control)(struct nyausb_function *fn,
+                                  nyausb_control_t *ctl);
 } nyausb_function_ops_t;
 
 /*

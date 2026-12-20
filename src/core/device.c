@@ -293,7 +293,11 @@ static nyausb_status_t switch_interface(nyausb_device_t *dev, uint8_t iface,
 /* Request routing                                                           */
 /* ------------------------------------------------------------------------- */
 
-static void route_to_function(nyausb_device_t *dev, nyausb_function_t *fn)
+typedef nyausb_status_t (*nyausb_fn_ctl_cb_t)(nyausb_function_t *fn,
+                                             nyausb_control_t *ctl);
+
+static void route_to_function_cb(nyausb_device_t *dev, nyausb_function_t *fn,
+                                 nyausb_fn_ctl_cb_t cb)
 {
     nyausb_control_t *ctl = &dev->control;
     nyausb_setup_t *setup = &ctl->setup;
@@ -301,11 +305,11 @@ static void route_to_function(nyausb_device_t *dev, nyausb_function_t *fn)
 
     ctl->function = fn;
     ctl->action = NYAUSB_CTL_ACTION_NONE;
-    if (fn == NULL || fn->ops == NULL || fn->ops->control == NULL) {
+    if (fn == NULL || cb == NULL) {
         ep0_fail(dev);
         return;
     }
-    status = fn->ops->control(fn, ctl);
+    status = cb(fn, ctl);
     if (status != NYAUSB_OK) {
         ep0_fail(dev);
         return;
@@ -342,6 +346,46 @@ static nyausb_function_t *function_for_endpoint_addr(nyausb_device_t *dev,
         return NULL;
     }
     return dev->functions[ep->function_index];
+}
+
+static void route_to_function(nyausb_device_t *dev, nyausb_function_t *fn)
+{
+    nyausb_fn_ctl_cb_t cb = NULL;
+    if (fn != NULL && fn->ops != NULL) {
+        cb = fn->ops->control;
+    }
+    route_to_function_cb(dev, fn, cb);
+}
+
+static nyausb_function_t *function_for_os_string(nyausb_device_t *dev)
+{
+    uint8_t i;
+    for (i = 0u; i < dev->function_count; i++) {
+        nyausb_function_t *fn = dev->functions[i];
+        if (fn != NULL && fn->ops != NULL && fn->ops->os_vendor_code != 0u &&
+            fn->ops->get_os_string != NULL) {
+            return fn;
+        }
+    }
+    return NULL;
+}
+
+static nyausb_function_t *function_for_os_vendor(nyausb_device_t *dev,
+                                                 uint8_t vendor_code)
+{
+    uint8_t i;
+    if (vendor_code == 0u) {
+        return NULL;
+    }
+    for (i = 0u; i < dev->function_count; i++) {
+        nyausb_function_t *fn = dev->functions[i];
+        if (fn != NULL && fn->ops != NULL &&
+            fn->ops->os_vendor_code == vendor_code &&
+            fn->ops->os_control != NULL) {
+            return fn;
+        }
+    }
+    return NULL;
 }
 
 static void standard_get_descriptor(nyausb_device_t *dev, bool from_interface)
@@ -390,6 +434,15 @@ static void standard_get_descriptor(nyausb_device_t *dev, bool from_interface)
         }
         if (s->wIndex != 0u && s->wIndex != NYAUSB_LANGID_EN_US) {
             ep0_fail(dev);
+            return;
+        }
+        if (index == 0xEEu) {
+            nyausb_function_t *fn = function_for_os_string(dev);
+            if (fn == NULL) {
+                ep0_fail(dev);
+                return;
+            }
+            route_to_function_cb(dev, fn, fn->ops->get_os_string);
             return;
         }
         if (nyausb__string_begin(dev, index, &rom) != NYAUSB_OK) {
@@ -627,6 +680,17 @@ static void standard_endpoint_request(nyausb_device_t *dev)
 static void class_vendor_request(nyausb_device_t *dev, uint8_t recipient)
 {
     nyausb_setup_t *s = &dev->control.setup;
+
+    /* Microsoft OS 1.0 feature descriptor requests (vendor IN, wIndex 4/5). */
+    if ((s->bmRequestType & NYAUSB_REQ_TYPE_MASK) == NYAUSB_REQ_TYPE_VENDOR &&
+        (s->bmRequestType & NYAUSB_REQ_DIR_MASK) != 0u &&
+        (s->wIndex == 0x0004u || s->wIndex == 0x0005u)) {
+        nyausb_function_t *fn = function_for_os_vendor(dev, s->bRequest);
+        if (fn != NULL) {
+            route_to_function_cb(dev, fn, fn->ops->os_control);
+            return;
+        }
+    }
 
     if (recipient == NYAUSB_REQ_RECIP_INTERFACE) {
         uint8_t iface = (uint8_t)(s->wIndex & 0xFFu);
