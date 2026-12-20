@@ -631,7 +631,18 @@ static void class_vendor_request(nyausb_device_t *dev, uint8_t recipient)
     if (recipient == NYAUSB_REQ_RECIP_INTERFACE) {
         uint8_t iface = (uint8_t)(s->wIndex & 0xFFu);
         nyausb_function_t *fn;
-        if ((s->wIndex & 0xFF00u) != 0u || iface >= dev->total_interfaces) {
+        /*
+         * The high byte of wIndex is class-specific for class interface
+         * requests (for example UAC1 puts the Entity ID there). Vendor
+         * interface requests keep the reserved high byte as zero.
+         */
+        if ((s->bmRequestType & NYAUSB_REQ_TYPE_MASK) ==
+                NYAUSB_REQ_TYPE_VENDOR &&
+            (s->wIndex & 0xFF00u) != 0u) {
+            ep0_fail(dev);
+            return;
+        }
+        if (iface >= dev->total_interfaces) {
             ep0_fail(dev);
             return;
         }

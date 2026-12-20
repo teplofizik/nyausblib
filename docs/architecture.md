@@ -816,6 +816,15 @@ docs/               архитектура, ADR, портирование, фу�
    (SPI byte exchange, RESET, SCK, enable, delay) предоставляет приложение
    через колбэки. Host-тесты `nyausb.avrisp` (4 сценария). Hardware smoke —
    в пакетной проверке.
+
+   **Audio UAC1 (выполнено, host-тесты):** `src/functions/audio/audio.c`,
+   `include/nyausb/audio.h`. AudioControl interface (header, Input/Output
+   Terminals, Feature Unit с mute/volume) и AudioStreaming interfaces
+   (alt 0/1, AS General, Type I PCM 16 бит, 44.1/48 кГц, ISO OUT playback
+   и ISO IN capture). Sampling frequency, mute и volume обрабатываются как
+   UAC1 class-запросы; ядро пропускает Entity ID в старшем байте wIndex для
+   class-запросов к интерфейсу. Host-тесты `nyausb.audio` (3 сценария).
+   ISO в DWC2-бэкенде и hardware smoke на ESP32-S3 — следующий шаг.
 3. **Conformance-набор бэкенда (выполнено для виртуального хоста).**
    `tests/conformance/conformance_device.c` + `tests/host/test_conformance.c`:
    протокол проверки контроллера/бэкенда, не зависящий от HID/CDC/MSC.

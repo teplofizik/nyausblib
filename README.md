@@ -24,6 +24,9 @@
 - функция AVRISP mkII (`nyausb::avrisp`): V2 protocol поверх bulk IN/OUT
   (sign-on, параметры, программирование/чтение flash и EEPROM, fuse/lock,
   signature/osccal, chip erase, SPI multi), host-тесты `nyausb.avrisp`;
+- функция Audio UAC1 (`nyausb::audio`): AudioControl + AudioStreaming
+  интерфейсы, ISO OUT playback и ISO IN capture (PCM 16 бит, 44.1/48 кГц),
+  sampling frequency, mute/volume, host-тесты `nyausb.audio`;
 - виртуальный бэкенд/хост и host-тесты логики на ПК;
 - conformance-девайс для проверки бэкендов/контроллеров и хост-скрипт для
   реального ПК;
@@ -44,7 +47,8 @@
   9/9, CDC-эхо 13/64/100/300 байт работает;
 - все запланированные аппаратные бэкенды (ESP32-S3, STM32F4, AVR, STM32F1,
   WCH32V307) реализованы и проверены; из функций готовы CDC-ACM, HID, MSC,
-  MIDI и AVRISP (host-тесты), `audio` и `network` ещё не реализованы.
+  MIDI, AVRISP и Audio UAC1 (host-тесты), `network` ещё не реализован;
+  ISO-эндпоинты в DWC2-бэкенде и hardware-проверка Audio — следующий шаг.
 
 ## Документация
 
@@ -54,6 +58,7 @@
 - [CDC-ACM](docs/functions/cdc_acm.md)
 - [HID](docs/functions/hid.md)
 - [AVRISP mkII](docs/functions/avrisp.md)
+- [Audio UAC1](docs/functions/audio.md)
 
 ## Сборка и тесты на ПК
 
@@ -102,6 +107,7 @@ target_link_libraries(app PRIVATE
 | `nyausb::msc` | Функция Mass Storage (BOT + SCSI, блочное устройство) |
 | `nyausb::midi` | Функция USB MIDI 1.0 (bulk IN/OUT) |
 | `nyausb::avrisp` | Функция AVRISP mkII (V2 protocol, bulk IN/OUT) |
+| `nyausb::audio` | Функция USB Audio UAC1 (ISO playback/capture) |
 | `nyausb::test_support` | Виртуальный бэкенд, хост и тестовая функция (только для host-тестов) |
 | `nyausb::conformance_device` | Vendor-функция для проверки бэкенда/контроллера (тестовые прошивки и host-тесты) |
 
@@ -119,15 +125,17 @@ definitions или собственным заголовком через CMake-
 - `NYAUSB_CDC_ACM_RX_BUFFER_SIZE=128`, `NYAUSB_CDC_ACM_TX_BUFFER_SIZE=128`
   (минимум 64);
 - `NYAUSB_HID_CTRL_BUFFER_SIZE=64`, `NYAUSB_HID_IN_BUFFER_SIZE=64`,
-  `NYAUSB_HID_OUT_BUFFER_SIZE=64` (можно уменьшить для простого HID на AVR).
+  `NYAUSB_HID_OUT_BUFFER_SIZE=64` (можно уменьшить для простого HID на AVR);
+- `NYAUSB_AUDIO_MAX_PACKET=192` — буфер одного ISO-пакета Audio (192 байта
+  для 48 кГц stereo 16 бит).
 
 ## Структура репозитория
 
 ```text
 include/nyausb/      публичные заголовки: устройство, функции, бэкенд, ROM, контроль
 src/core/            переносимое ядро устройства
-src/functions/       переносимые USB-функции (cdc_acm, hid, msc, midi, avrisp)
-tests/host/          тесты логики на ПК (nyausb.host, nyausb.cdc_acm, nyausb.conformance, nyausb.hid, nyausb.msc, nyausb.midi, nyausb.avrisp)
+src/functions/       переносимые USB-функции (cdc_acm, hid, msc, midi, avrisp, audio)
+tests/host/          тесты логики на ПК (nyausb.host, nyausb.cdc_acm, nyausb.conformance, nyausb.hid, nyausb.msc, nyausb.midi, nyausb.avrisp, nyausb.audio)
 tests/host/support/  mock_backend, vhost, тестовая vendor-функция
 tests/conformance/   conformance_device.[ch] для проверки бэкендов
 tests/hardware/      прошивки: esp32s3/, stm32f4/, stm32f1/, avr/, wch32v307/ (conformance, cdc_acm, esp32s3/hid)
@@ -325,8 +333,8 @@ examples/            примеры приложений и плат
 
 ## Ближайшие шаги
 
-1. Функция Audio UAC1 (потребуется ISO/потоковый контракт бэкендов) и network
-   (RNDIS/ECM); затем пакетная hardware-проверка HID, MSC, MIDI и AVRISP на
-   всех платах.
+1. ISO-эндпоинты в DWC2-бэкенде и hardware-проверка Audio UAC1 на
+   ESP32-S3 (microphone + STA339BWS speaker); функция network (RNDIS/ECM);
+   затем пакетная hardware-проверка HID, MSC, MIDI и AVRISP на всех платах.
 2. Расширение матрицы плат и контроллеров (ESP32-S2/C3/C6, STM32F303/F401/F407,
    STM32WB55, AT32F403A, CY7C68013A, GR-SAKURA и др.).

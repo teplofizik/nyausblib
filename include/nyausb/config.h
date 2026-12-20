@@ -73,4 +73,9 @@
 #define NYAUSB_HID_OUT_BUFFER_SIZE 64
 #endif
 
+/* Audio function per-direction ISO packet buffer (bytes). */
+#ifndef NYAUSB_AUDIO_MAX_PACKET
+#define NYAUSB_AUDIO_MAX_PACKET 192
+#endif
+
 #endif /* NYAUSB_CONFIG_H */

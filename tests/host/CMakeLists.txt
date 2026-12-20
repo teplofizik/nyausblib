@@ -75,3 +75,9 @@ target_link_libraries(nyausb_avrisp_tests PRIVATE nyausb::test_support nyausb::a
 set_target_properties(nyausb_avrisp_tests PROPERTIES C_EXTENSIONS OFF)
 nyausb_enable_warnings(nyausb_avrisp_tests)
 add_test(NAME nyausb.avrisp COMMAND nyausb_avrisp_tests)
+
+add_executable(nyausb_audio_tests test_audio.c)
+target_link_libraries(nyausb_audio_tests PRIVATE nyausb::test_support nyausb::audio nyausb::core)
+set_target_properties(nyausb_audio_tests PROPERTIES C_EXTENSIONS OFF)
+nyausb_enable_warnings(nyausb_audio_tests)
+add_test(NAME nyausb.audio COMMAND nyausb_audio_tests)

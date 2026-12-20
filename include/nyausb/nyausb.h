@@ -20,5 +20,6 @@
 #include "nyausb/msc.h"
 #include "nyausb/midi.h"
 #include "nyausb/avrisp.h"
+#include "nyausb/audio.h"
 
 #endif /* NYAUSB_H */
