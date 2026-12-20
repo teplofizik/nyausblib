@@ -350,8 +350,9 @@ static void service_rx_half(const uint16_t *src)
     uint16_t i;
 
     for (i = 0u; i < FRAMES_PER_MS; i++) {
-        int32_t l = (int32_t)(int16_t)src[4u * i] * 4;
-        int32_t r = (int32_t)(int16_t)src[4u * i + 2u] * 4;
+        /* INMP441 24-bit sample: take top 16 bits and add ~30 dB gain. */
+        int32_t l = (int32_t)(int16_t)src[4u * i] * 32;
+        int32_t r = (int32_t)(int16_t)src[4u * i + 2u] * 32;
         if (l > 32767) {
             l = 32767;
         } else if (l < -32768) {
