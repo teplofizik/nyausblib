@@ -36,3 +36,10 @@ set_target_properties(nyausb_msc PROPERTIES
     OUTPUT_NAME nyausb_msc
 )
 nyausb_enable_warnings(nyausb_msc)
+
+add_library(nyausb_midi STATIC midi/midi.c)
+add_library(nyausb::midi ALIAS nyausb_midi)
+target_link_libraries(nyausb_midi PUBLIC nyausb::core)
+target_compile_features(nyausb_midi PUBLIC c_std_11)
+set_target_properties(nyausb_midi PROPERTIES C_EXTENSIONS OFF OUTPUT_NAME nyausb_midi)
+nyausb_enable_warnings(nyausb_midi)

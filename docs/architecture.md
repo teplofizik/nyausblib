@@ -798,6 +798,12 @@ docs/               архитектура, ADR, портирование, фу�
    колбэки `read/write/ready/flush` без 512-байтного буфера в функции.
    Host-тесты `nyausb.msc` (4 сценария). Hardware smoke — отложен до
    пакетной проверки протоколов на остальных платах.
+
+   **MIDI (выполнено, host-тесты):** `src/functions/midi/midi.c`,
+   `include/nyausb/midi.h`. USB MIDI 1.0 (class 0x01, subclass 0x03):
+   MS header, embedded MIDI IN/OUT jacks, bulk IN/OUT 64, CS endpoint
+   descriptors, обмен 4-байтными USB-MIDI event packets, host-тесты
+   `nyausb.midi` (2 сценария). Hardware smoke — в пакетной проверке.
 3. **Conformance-набор бэкенда (выполнено для виртуального хоста).**
    `tests/conformance/conformance_device.c` + `tests/host/test_conformance.c`:
    протокол проверки контроллера/бэкенда, не зависящий от HID/CDC/MSC.

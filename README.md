@@ -19,6 +19,8 @@
 - функция MSC (`nyausb::msc`): Bulk-Only Transport + SCSI-подмножество для
   блочного устройства (INQUIRY, READ/WRITE(10), READ CAPACITY, REQUEST SENSE,
   MODE SENSE, TEST UNIT READY и др.), host-тесты `nyausb.msc`;
+- функция MIDI (`nyausb::midi`): USB MIDI 1.0 bulk IN/OUT, USB-MIDI event
+  packets, host-тесты `nyausb.midi`;
 - виртуальный бэкенд/хост и host-тесты логики на ПК;
 - conformance-девайс для проверки бэкендов/контроллеров и хост-скрипт для
   реального ПК;
@@ -94,6 +96,7 @@ target_link_libraries(app PRIVATE
 | `nyausb::cdc_acm` | Функция CDC-ACM (виртуальный COM-порт) |
 | `nyausb::hid` | Функция HID (клавиатура/мышь/произвольный HID) |
 | `nyausb::msc` | Функция Mass Storage (BOT + SCSI, блочное устройство) |
+| `nyausb::midi` | Функция USB MIDI 1.0 (bulk IN/OUT) |
 | `nyausb::test_support` | Виртуальный бэкенд, хост и тестовая функция (только для host-тестов) |
 | `nyausb::conformance_device` | Vendor-функция для проверки бэкенда/контроллера (тестовые прошивки и host-тесты) |
 
@@ -119,7 +122,7 @@ definitions или собственным заголовком через CMake-
 include/nyausb/      публичные заголовки: устройство, функции, бэкенд, ROM, контроль
 src/core/            переносимое ядро устройства
 src/functions/       переносимые USB-функции (cdc_acm, hid)
-tests/host/          тесты логики на ПК (nyausb.host, nyausb.cdc_acm, nyausb.conformance, nyausb.hid, nyausb.msc)
+tests/host/          тесты логики на ПК (nyausb.host, nyausb.cdc_acm, nyausb.conformance, nyausb.hid, nyausb.msc, nyausb.midi)
 tests/host/support/  mock_backend, vhost, тестовая vendor-функция
 tests/conformance/   conformance_device.[ch] для проверки бэкендов
 tests/hardware/      прошивки: esp32s3/, stm32f4/, stm32f1/, avr/, wch32v307/ (conformance, cdc_acm, esp32s3/hid)
