@@ -131,8 +131,60 @@ Microsoft OS 1.0 дескрипторы (через опциональные `os
 - `QUERY_CMPLT` — заголовок 24 байта (без `DeviceVcHandle`);
 - `RESET_CMPLT` — 16 байт, `AddressingReset = 1`.
 
-Прошивка `tests/hardware/esp32s3/rndis` (`1209:000C`) создаёт кастомный
-`esp_netif` со стеком `ESP_NETIF_NETSTACK_DEFAULT_ETH`, DHCP-сервером
-`192.168.4.1/24` и MAC `02:12:09:00:0B:01`. Проверено на Windows: адаптер
-«Remote NDIS Compatible Device» получает по DHCP адрес `192.168.4.2`,
-`ping 192.168.4.1` проходит. Wi-Fi STA + NAPT — следующий шаг.
+## Прошивка NAT-роутера ESP32-S3
+
+Прошивка `tests/hardware/esp32s3/rndis` (`1209:000C`) — RNDIS-адаптер с
+выходом в интернет через Wi-Fi STA и NAPT:
+
+- кастомный `esp_netif` со стеком `ESP_NETIF_NETSTACK_DEFAULT_ETH`,
+  DHCP-сервером `192.168.4.1/24` и MAC `02:12:09:00:0B:01`;
+- Wi-Fi STA (`CONFIG_NYAUSB_WIFI_SSID` / `CONFIG_NYAUSB_WIFI_PASSWORD`
+  задаются через menuconfig, раздел «nyausb RNDIS demo», или локальный
+  `sdkconfig.esp32s3`; в репозитории секретов нет), переподключение при
+  `WIFI_EVENT_STA_DISCONNECTED`, `WIFI_PS_NONE`;
+- в `sdkconfig.defaults` включены `CONFIG_LWIP_IP_FORWARD=y` и
+  `CONFIG_LWIP_IPV4_NAPT=y`; NAPT включается на RNDIS-netif по
+  `IP_EVENT_STA_GOT_IP` (`esp_netif_napt_enable`) и выключается по
+  `IP_EVENT_STA_LOST_IP`;
+- DNS для DHCP-клиентов RNDIS: DHPCPS-сервер ESP-IDF по умолчанию отдаёт
+  свой адрес (`192.168.4.1`), а lwIP не имеет DNS-прокси. Прошивка до старта
+  DHCP-сервера включает опцию `ESP_NETIF_DOMAIN_NAME_SERVER` и задаёт
+  fallback `8.8.8.8` (работает через NAPT до подключения Wi-Fi), а после
+  `STA_GOT_IP` обновляет DNS адресом upstream-сервера из STA
+  (`esp_netif_get_dns_info` → `esp_netif_set_dns_info`). Опцию DHCP-сервера
+  можно менять только до запуска (`esp_netif_action_start` запускает DHCPS
+  сам, иначе `ESP_ERR_ESP_NETIF_DHCP_ALREADY_STARTED`);
+- `link_up` всегда равен 1: виртуальный Ethernet-линк RNDIS поднят, пока
+  USB сконфигурирован. Если отдавать 0 до подключения Wi-Fi, Windows
+  помечает адаптер как media-disconnected и не восстанавливает его при
+  последующем подключении Wi-Fi;
+- исходящие кадры от lwIP буферизуются в очереди (`RNDIS_TX_QUEUE_LEN=32`)
+  и выкачиваются из `usb_task` в `nyausb_rndis_send()` по мере освобождения
+  единственного TX-буфера; статистика `tx/tx_drop/rx/rx_drop` печатается
+  раз в 5 с.
+
+Прошивка собирается через PlatformIO (`pio run -e esp32s3`,
+`pio run -e esp32s3 -t upload`). На плате с CH343 `pio upload` на скорости
+по умолчанию иногда падает после «Running stub...» с
+`Invalid head of packet`: помогает `upload_speed = 115200` или прямая
+заливка `esptool.py -p COM45 -b 115200 write_flash ...` из
+`.pio/build/esp32s3`. Открытие COM45 через pyserial с активными DTR/RTS
+сбрасывает плату (auto-reset CH343); читать лог без сброса можно с
+`dtr=False, rts=False`.
+
+Проверено на Windows (хост подключён к той же Wi-Fi-сети, что и ESP32-S3):
+
+- адаптер «Remote NDIS Compatible Device» получает по DHCP `192.168.4.2/24`,
+  шлюз `192.168.4.1`, DNS — fallback `8.8.8.8` либо upstream DNS Wi-Fi
+  (в зависимости от того, успел ли ESP32-S3 подключиться к Wi-Fi до
+  DHCP-запроса; оба варианта рабочие);
+- `ping 192.168.4.1` — OK; `ping 8.8.8.8`, `ping 1.1.1.1`, DNS-запрос к
+  `8.8.8.8`, HTTP и HTTPS через временный маршрут через `192.168.4.1`
+  (ICMP, UDP/53, TCP) — OK;
+- загрузка 1 МБ с `speed.cloudflare.com` через NAPT: HTTP 200, ~40–55 КБ/с
+  (ожидаемо для full-speed bulk 64 байта на пакет), ~5–6 % `tx_drop`
+  (переполнение очереди при всплеске, TCP ретранслирует);
+- `rx_drop = 0`, Wi-Fi-соединение и NAPT стабильны.
+
+Дальнейшие шаги: RNDIS на CH32V307 Evaluation Board (Ethernet MAC/PHY),
+затем CDC-ECM.

@@ -33,9 +33,11 @@
 - функция RNDIS (`nyausb::rndis`): Remote NDIS over USB (CDC control +
   interrupt notification + bulk data), `REMOTE_NDIS_*` сообщения, OID
   QUERY/SET, инкапсуляция Ethernet-кадров, Microsoft OS Descriptors
-  (`RNDIS`/`5162001`), host-тесты `nyausb.rndis`; hardware smoke на ESP32-S3
+  (`RNDIS`/`5162001`), host-тесты `nyausb.rndis`; hardware на ESP32-S3
   (`tests/hardware/esp32s3/rndis`, `1209:000C`): Remote NDIS Compatible Device,
-  DHCP `192.168.4.2`, `ping 192.168.4.1` (Wi-Fi NAT — далее);
+  DHCP `192.168.4.2`, Wi-Fi STA + NAPT (ICMP/DNS/HTTP/HTTPS через NAT,
+  ~40–55 КБ/с, DNS для клиентов — upstream или fallback `8.8.8.8`);
+  RNDIS на CH32V307 с Ethernet — следующий шаг;
 - виртуальный бэкенд/хост и host-тесты логики на ПК;
 - conformance-девайс для проверки бэкендов/контроллеров и хост-скрипт для
   реального ПК;
@@ -344,8 +346,9 @@ examples/            примеры приложений и плат
 
 ## Ближайшие шаги
 
-1. RNDIS: Wi-Fi STA + NAT на ESP32-S3 и RNDIS на CH32V307 Evaluation Board
-   (Ethernet MAC/PHY); затем CDC-ECM; пакетная hardware-проверка HID, MSC,
-   MIDI и AVRISP на всех платах.
+1. RNDIS на CH32V307 Evaluation Board (Ethernet MAC/PHY); затем CDC-ECM;
+   пакетная hardware-проверка HID, MSC, MIDI и AVRISP на всех платах.
+   (RNDIS + Wi-Fi STA + NAPT на ESP32-S3 проверен: DHCP, ICMP, DNS, HTTP/HTTPS
+   через NAT.)
 2. Расширение матрицы плат и контроллеров (ESP32-S2/C3/C6, STM32F303/F401/F407,
    STM32WB55, AT32F403A, CY7C68013A, GR-SAKURA и др.).

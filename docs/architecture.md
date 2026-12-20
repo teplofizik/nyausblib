@@ -841,8 +841,12 @@ docs/               архитектура, ADR, портирование, фу�
    `os_control`. Host-тесты `nyausb.rndis` (4 сценария). Hardware smoke на
    ESP32-S3 (`tests/hardware/esp32s3/rndis`, `1209:000C`): `esp_netif` со
    стеком `ESP_NETIF_NETSTACK_DEFAULT_ETH`, DHCP 192.168.4.1/24; Windows
-   получает 192.168.4.2, `ping 192.168.4.1` проходит. Wi-Fi STA + NAPT и
-   CH32V307 Ethernet — следующие шаги.
+   получает 192.168.4.2, `ping 192.168.4.1` проходит. Добавлены Wi-Fi STA +
+   NAPT (`CONFIG_LWIP_IPV4_NAPT`, `esp_netif_napt_enable`), DNS для
+   DHCP-клиентов (upstream из STA или fallback 8.8.8.8; lwIP без DNS-прокси),
+   очередь TX-кадров к `nyausb_rndis_send()`. Проверено на Windows: ping
+   192.168.4.1/8.8.8.8/1.1.1.1, DNS, HTTP/HTTPS через NAT, загрузка 1 МБ
+   ~40–55 КБ/с. CH32V307 Ethernet — следующий шаг.
 3. **Conformance-набор бэкенда (выполнено для виртуального хоста).**
    `tests/conformance/conformance_device.c` + `tests/host/test_conformance.c`:
    протокол проверки контроллера/бэкенда, не зависящий от HID/CDC/MSC.
