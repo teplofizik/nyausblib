@@ -823,10 +823,23 @@ docs/               архитектура, ADR, портирование, фу�
    платы: аппаратный pull-up на D+ требует физического переподключения
    USB после смены прошивки (программный disconnect на PA12 не сбрасывает
    кэш Windows).
-8. **Дальше:**
+8. **Бэкенд WCH32V307 (WCH USBFS) (реализован; 9/9, CDC 4/4).**
+   Контроллерный слой `port/controller/wch_usbfs/` (raw-регистры USBFSD,
+   EP0 control 64, EP1..EP7 bulk/interrupt, буферы в SRAM через `UEPn_DMA`,
+   `UEPn_TX_CTRL/RX_CTRL` с ручным toggle и NAK/ACK/STALL), SoC-обвязка
+   `port/soc/wch32v307/` (WCH SDK: USBFS/USBHS clock от USBPHY PLL, PFIC
+   `USBFS_IRQn`, `USBFS_IRQHandler` с `WCH-Interrupt-fast`, критические
+   секции через WCH CSR 0x800 — доступ к `mstatus` на QingKe V4 даёт
+   illegal instruction). ISR только снимает флаги `INT_FG` и выставляет
+   события, буферы и EP0 стадии — в task-контексте. Прошивки
+   `tests/hardware/wch32v307/{conformance,cdc_acm}` (сборка CMake +
+   `riscv-wch-elf-gcc`, SDK из MounRiver `CH32V307VCT.zip`, прошивка через
+   MounRiver OpenOCD `wch-riscv.cfg`). Проверено на CH32V307VCT6:
+   conformance 9/9, CDC-эхо 4/4; USBFS-порт подключается отдельным кабелем
+   от WCH-Link.
+9. **Дальше:**
    HID, MIDI, MSC, Audio UAC1 (с ISO-расширением), network, AVRISP как сервис,
-   составные устройства; WCH32 — после стабилизации контракта и появления
-   SoC-обвязки.
+   составные устройства.
 
 Критерий готовности функции: вся протокольная логика покрыта host-тестами;
 на каждом новом бэкенде выполняются только conformance и smoke-тесты.

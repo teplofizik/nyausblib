@@ -417,11 +417,57 @@ SoC-обвязка: `port/soc/atmega32u4/nyausb_backend_atmega32u4.[ch]`.
   через vendor-запрос `0x0A` — на conformance-прошивке.
 - ISO на AVR не поддерживается (как и в остальных текущих бэкендах).
 
-### WCH32 (CH32V/CH32F)
+### WCH32V307 (WCH USBFS device) — реализовано
 
-- Разные ядра (RISC-V/ARM) и разные USB-контроллеры (USBFS/USBHS).
-- Для каждого контроллера — отдельный бэкенд. Нельзя предполагать
-  совместимость регистров с STM32 без проверки.
+Контроллерный слой: `port/controller/wch_usbfs/nyausb_wch_usbfs.[ch]`.
+SoC-обвязка: `port/soc/wch32v307/nyausb_backend_wch32v307.[ch]`.
+Прошивки: `tests/hardware/wch32v307/conformance` и
+`tests/hardware/wch32v307/cdc_acm`.
+
+- Контроллер работает с raw-регистрами WCH USBFSD (`BASE_CTRL`, `UDEV_CTRL`,
+  `INT_EN`, `DEV_ADDR`, `INTER_FG/INT_ST`, `RX_LEN`, `UEPx_y_MOD`,
+  `UEPn_DMA`, `UEPn_TX_LEN/TX_CTRL/RX_CTRL`). В отличие от STM32F1, здесь нет
+  PMA/BTABLE: буферы эндпоинтов находятся в системной SRAM, их адреса
+  записываются в `UEPn_DMA`; применены статические буферы `ep0_buf[64]` и
+  `ep_buf[7][64]` с выравниванием 4.
+- EP0 — control 64 байта (общий буфер для SETUP/OUT/IN), EP1..EP7 —
+  bulk/interrupt, по одному направлению на номер. Ответы и data toggle
+  (`T_TOG/R_TOG`) ведутся вручную: IN-пакет — `TX_LEN` + `TX_CTRL = ACK` с
+  текущим toggle, в ISR ответ переводится в NAK, в task-pump toggle
+  инвертируется; OUT — `RX_CTRL = ACK`, в ISR NAK, копирование в
+  task-pump, при завершении NAK остаётся (backpressure), до следующего
+  `ep_read`. ZLP и halt/clear (сброс toggle) поддержаны.
+- ISR (`USBFS_IRQHandler`) только разбирает `INT_FG/INT_ST`, снимает флаги
+  и выставляет события/флаги (`SETUP`, `IN`, `OUT`, `SOF`, `BUS_RST`,
+  `SUSPEND/RESUME`); ядро из ISR не вызывается. EP0 стадии и копирование
+  буферов выполняются в `poll_event()` в task-контексте. SOF включается
+  через `UIE_DEV_SOF`, события `UIS_TOKEN_SOF` дают `NYAUSB_EVENT_SOF`
+  (номер кадра недоступен, передаётся 0).
+- SoC-обвязка использует WCH SDK (`ch32v30x.h`, SPL `RCC`): для CH32V307
+  (D8C) настраивает 48 МГц USB от USBPHY PLL (`RCC_USBCLK48MConfig(USBPHY)`,
+  `RCC_USBHSPLLCLKConfig(HSE)`, `RCC_USBHSConfig(Div2)`,
+  `RCC_USBHSPLLCKREFCLKConfig(4M)`, `RCC_USBHSPHYPLLALIVEcmd`), включает
+  `USBFS`/`USBHS` clock и `USBFS_IRQn`. Критические секции — только
+  `__disable_irq()/__enable_irq()` (WCH CSR 0x800): обращение к `mstatus`
+  (`__get_MSTATUS`) на QingKe V4 вызывает illegal-instruction trap —
+  проверено на железе.
+- Сборка: CMake 3.24+ и `riscv-wch-elf-gcc` 12.2.0 из MounRiver Studio 3
+  (`WCH_TOOLCHAIN_DIR`), SDK распаковывается из `CH32V307VCT.zip`
+  (`WCH32_SDK_ZIP`/`WCH32_SDK_DIR`), используются `Startup/startup_ch32v30x_D8C.S`,
+  `User/system_ch32v30x.c`, `Core/core_riscv.c`, `Peripheral/src/ch32v30x_rcc.c`,
+  `Ld/Link.ld`, флаги `-march=rv32imac -mabi=ilp32 -mno-save-restore`.
+- Прошивка: MounRiver OpenOCD (`bin/wch-riscv.cfg`, WCH-LinkE в режиме RV):
+  `openocd -f wch-riscv.cfg -c "init" -c "halt" -c "program <elf> verify reset exit"`
+  (ELF-путь с прямыми слэшами). Для USB-проверки нужен кабель к разъёму
+  USBFS самой платы CH32V307; WCH-Link — отдельный USB-интерфейс (SWD/RV
+  + UART COM). Бэкенд управляет подключением программно (`UC_DEV_PU_EN`),
+  поэтому после перепрошивки устройство перечисляется заново без
+  переподключения.
+- Проверено на CH32V307VCT6: conformance-устройство `1209:0002`
+  (`WCH32V307-CONF`) проходит `tools/host/conformance_usb.py` 9/9;
+  CDC-прошивка `tests/hardware/wch32v307/cdc_acm` (`1209:0001`,
+  `WCH32V307-CDC`) проходит `tools/host/cdc_echo.py` 4/4
+  (13/64/100/300 байт).
 
 ## 6. Критерий готовности бэкенда
 

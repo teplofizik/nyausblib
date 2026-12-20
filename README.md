@@ -28,8 +28,12 @@
 - общий контроллерный слой STM32 USB FS (`port/controller/stm32_usb_fs/`,
   PMA + BTABLE) и бэкенд STM32F1 (`port/soc/stm32f1/`): на STM32F103C8/CB
   conformance-набор проходит 9/9, CDC-эхо 13/64/100/300 байт работает;
-- остальные аппаратные бэкенды (WCH32) и функции (`hid`, `msc`, `midi`,
-  `audio`, ...) ещё не реализованы.
+- общий контроллерный слой WCH USBFS (`port/controller/wch_usbfs/`) и бэкенд
+  CH32V307 (`port/soc/wch32v307/`): на CH32V307 conformance-набор проходит
+  9/9, CDC-эхо 13/64/100/300 байт работает;
+- все запланированные аппаратные бэкенды (ESP32-S3, STM32F4, AVR, STM32F1,
+  WCH32V307) реализованы и проверены; следующие функции (`hid`, `msc`,
+  `midi`, `audio`, ...) ещё не реализованы.
 
 ## Документация
 
@@ -107,14 +111,16 @@ src/functions/       переносимые USB-функции (пока cdc_acm
 tests/host/          тесты логики на ПК (nyausb.host, nyausb.cdc_acm, nyausb.conformance)
 tests/host/support/  mock_backend, vhost, тестовая vendor-функция
 tests/conformance/   conformance_device.[ch] для проверки бэкендов
-tests/hardware/      прошивки: esp32s3/, stm32f4/, stm32f1/, avr/ (conformance + cdc_acm)
+tests/hardware/      прошивки: esp32s3/, stm32f4/, stm32f1/, avr/, wch32v307/ (conformance + cdc_acm)
 port/controller/dwc2/ общий контроллерный слой Synopsys DWC2 (slave, без DMA)
 port/controller/avr_usb/ контроллерный слой AVR USB (single-bank, polling FIFO)
 port/controller/stm32_usb_fs/ контроллерный слой STM32 USB FS (PMA + BTABLE)
+port/controller/wch_usbfs/ контроллерный слой WCH USBFS (UEPn_DMA + SRAM-буферы)
 port/soc/esp32s3/    SoC-обвязка ESP32-S3
 port/soc/stm32f4/    SoC-обвязка STM32F4 (CMSIS, OTG FS)
 port/soc/stm32f1/    SoC-обвязка STM32F1 (USB FS, PA11/PA12, NVIC)
 port/soc/atmega32u4/ SoC-обвязка ATmega32U4 (PLL 48 МГц, USB_GEN/USB_COM)
+port/soc/wch32v307/  SoC-обвязка CH32V307 (WCH USBFS, RCC, PFIC/NVIC)
 tools/host/          conformance_usb.py (pyusb), cdc_echo.py (pyserial) для проверки на ПК
 docs/                архитектура, ADR, портирование, описание функций
 ```
@@ -196,6 +202,33 @@ Conformance-прошивка (`tests/hardware/stm32f1/conformance`, `1209:0002`,
 `STM32F1-CONF`) проходит `tools/host/conformance_usb.py` 9/9, CDC-прошивка
 (`tests/hardware/stm32f1/cdc_acm`, `1209:0001`, `STM32F1-CDC`) —
 `tools/host/cdc_echo.py` 4/4 (13/64/100/300 байт).
+
+### WCH32V307 (CH32V307VCT6, USBFS device)
+
+```sh
+cmake -S tests/hardware/wch32v307/conformance -B build-wch32v307 -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE=$PWD/tests/hardware/wch32v307/cmake/riscv-wch-elf.cmake \
+  -DWCH_TOOLCHAIN_DIR="C:/MounRiver/MounRiver_Studio3/resources/app/resources/win32/components/WCH/Toolchain/RISC-V Embedded GCC12/bin"
+cmake --build build-wch32v307
+```
+
+SDK автоматически распаковывается из
+`C:/MounRiver/MounRiver_Studio3/.../CH32V307VCT.zip` (или задаются
+`-DWCH32_SDK_ZIP=<zip>` / `-DWCH32_SDK_DIR=<extracted>`). Прошивка — MounRiver
+OpenOCD (WCH-Link в режиме RV, конфиг `wch-riscv.cfg`; путь к ELF передавать
+с прямыми слэшами):
+
+```sh
+openocd -f <MounRiver>/OpenOCD/bin/wch-riscv.cfg -c "init" -c "halt" \
+  -c "program <path>/build-wch32v307/nyausb_wch32v307_conformance verify reset exit"
+```
+
+Для проверки USB device кабель должен быть подключён к **USBFS-разъёму самой
+платы CH32V307**, а не только к WCH-Link (у WCH-Link свой USB и UART COM33).
+Бэкенд включает USBFS-контроллер и pull-up программно (`DEV_PU_EN`), поэтому
+после перепрошивки перечисление происходит без переподключения кабеля.
+Conformance-прошивка (`1209:0002`, `WCH32V307-CONF`) проходит 9/9,
+CDC-прошивка (`1209:0001`, `WCH32V307-CDC`) — `cdc_echo.py` 4/4.
 
 ### AVR (ATmega32U4, Arduino Pro Micro 16 МГц)
 
