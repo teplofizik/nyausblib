@@ -1,0 +1,168 @@
+# AVRISP mkII
+
+Функция `nyausb::avrisp` реализует программатор AVRISP mkII с V2-протоколом
+поверх bulk-эндпоинтов. Исходник: `src/functions/avrisp/avrisp.c`, публичный
+API — `include/nyausb/avrisp.h`.
+
+Функция переносимая: использует только API ядра, не зависит от контроллера и
+платформы и не выполняет динамического выделения памяти. Низкоуровневый доступ
+к SPI, RESET, SCK и задержкам предоставляет приложение через колбэки.
+
+## Интерфейс и эндпоинты
+
+| Элемент | Значение |
+|---|---|
+| Interface | class `0xFF` (vendor-specific), subclass/protocol `0x00` |
+| Bulk OUT | 64 байта (команды V2 от хоста) |
+| Bulk IN | 64 байта (ответы V2 хосту) |
+
+Для устройства обычно задают `device_class = 0xFF`, `device_subclass = 0`,
+`device_protocol = 0` в `nyausb_device_config_t`.
+
+## Конфигурация
+
+```c
+typedef struct nyausb_avrisp_isp {
+    void *user;
+    uint8_t (*transfer)(void *user, uint8_t out);
+    void (*set_reset)(void *user, bool asserted, uint8_t polarity);
+    void (*set_sck)(void *user, uint8_t sck_duration);
+    void (*enable)(void *user, bool enabled);
+    void (*delay_ms)(void *user, uint16_t ms);
+} nyausb_avrisp_isp_t;
+```
+
+- `transfer` — полно-дуплексный обмен одним байтом SPI (возвращает MISO);
+- `set_reset(user, asserted, polarity)` — управление RESET таргета.
+  `asserted = true` означает удержание таргета в сбросе; `polarity` — значение
+  параметра `PARAM_RESET_POLARITY` от хоста (`1` — активный низкий уровень,
+  `0` — активный высокий). При `asserted = false` линию нужно отпустить
+  (по возможности перевести в high-Z/вход);
+- `set_sck` — необязательный; применяет `PARAM_SCK_DURATION` перед входом в
+  режим программирования;
+- `enable` — необязательный; включается/выключается после входа/выхода из
+  режима программирования;
+- `delay_ms` — необязательный; используется для задержек ISP.
+
+```c
+typedef struct nyausb_avrisp_config {
+    nyausb_avrisp_isp_t isp;
+    nyausb_rom_t interface_string;
+    uint8_t build_number_low;
+    uint8_t build_number_high;
+    uint8_t hw_version;
+    uint8_t sw_major;
+    uint8_t sw_minor;
+    uint8_t vtarget;          /* 0.1 В, например 50 = 5.0 В */
+    uint8_t sck_duration;     /* индекс SCK из V2-протокола */
+    uint8_t reset_polarity;   /* 1 = активный низкий RESET */
+    uint8_t discharge_delay;
+    uint32_t poll_limit;      /* 0 = NYAUSB_AVRISP_DEFAULT_POLL_LIMIT */
+} nyausb_avrisp_config_t;
+```
+
+`nyausb_avrisp_config_defaults(&cfg)` заполняет значения по умолчанию
+(SW 1.0, VTARGET 3.3 В, SCK index 6, RESET active-low, `poll_limit = 100000`).
+После этого приложение задаёт колбэки ISP и при необходимости переопределяет
+параметры.
+
+## Инициализация
+
+```c
+static nyausb_avrisp_t avrisp;
+static nyausb_device_t dev;
+
+static void app_init(void)
+{
+    nyausb_avrisp_config_t cfg;
+    nyausb_avrisp_config_defaults(&cfg);
+    cfg.isp.user = &board;
+    cfg.isp.transfer = board_spi_xfer;
+    cfg.isp.set_reset = board_set_reset;
+    cfg.isp.set_sck = board_set_sck;
+    cfg.isp.enable = board_spi_enable;
+    cfg.isp.delay_ms = board_delay_ms;
+    cfg.vtarget = 50;
+    nyausb_avrisp_init(&avrisp, NULL, &cfg);
+
+    nyausb_function_t *fns[] = { &avrisp.function };
+    nyausb_init(&dev, backend, &device_cfg, fns, 1);
+}
+```
+
+Периодически вызывайте `nyausb_task(&dev)`; `nyausb_avrisp_is_configured()`
+показывает, активен ли интерфейс.
+
+## Транспорт и пакетирование
+
+- Хост присылает V2-команды bulk OUT-пакетами по 64 байта. Длинные команды
+  (`PROGRAM_FLASH_ISP`, `PROGRAM_EEPROM_ISP` — до 266 байт, `SPI_MULTI` — до
+  259 байт) собираются в буфер 280 байт; конец команды определяется по длине
+  из заголовка.
+- Если длина команды кратна 64, хост может завершить передачу ZLP: функция
+  принимает и отбрасывает ZLP после обработки команды. ZLP не обязателен —
+  следующий ненулевой пакет трактуется как новая команда.
+- Ответы формируются целиком в буфере 280 байт и отправляются пакетами по
+  64 байта. Если длина ответа кратна 64, после последнего пакета отправляется
+  терминальный ZLP.
+- Неизвестные команды и команды с некорректной длиной: функция вычитывает
+  bulk-передачу до короткого пакета/ZLP и возвращает `STATUS_CMD_UNKNOWN` или
+  `STATUS_CMD_FAILED`.
+
+## Поддерживаемые команды V2
+
+| Команда | Код | Примечание |
+|---|---|---|
+| `CMD_SIGN_ON` | `0x01` | возвращает `AVRISP_MK2` |
+| `CMD_SET_PARAMETER` | `0x02` | запись `SCK_DURATION`, `RESET_POLARITY`, `DISCHARGEDELAY` |
+| `CMD_GET_PARAMETER` | `0x03` | чтение параметров, включая версии, VTARGET, статус |
+| `CMD_LOAD_ADDRESS` | `0x06` | big-endian 32-bit адрес; бит 31 взводит загрузку extended address |
+| `CMD_RESET_PROTECTION` | `0x0A` | подтверждение OK |
+| `CMD_ENTER_PROGMODE_ISP` | `0x10` | синхронизация, `set_sck`, assertion RESET, `enable(true)` |
+| `CMD_LEAVE_PROGMODE_ISP` | `0x11` | снятие RESET, `enable(false)`, задержки |
+| `CMD_CHIP_ERASE_ISP` | `0x12` | 4 байта команды; задержка или опрос busy |
+| `CMD_PROGRAM_FLASH_ISP` | `0x13` | word/page режимы, commit page, polling/задержка |
+| `CMD_READ_FLASH_ISP` | `0x14` | до 256 байт, переключение low/high byte |
+| `CMD_PROGRAM_EEPROM_ISP` | `0x15` | побайтовая запись |
+| `CMD_READ_EEPROM_ISP` | `0x16` | до 256 байт |
+| `CMD_PROGRAM_FUSE_ISP` / `CMD_PROGRAM_LOCK_ISP` | `0x17` / `0x19` | 4 байта SPI |
+| `CMD_READ_FUSE_ISP` / `LOCK` / `SIGNATURE` / `OSCCAL` | `0x18` / `0x1A` / `0x1B` / `0x1C` | выбор байта ответа `RetByte` (1..4) |
+| `CMD_SPI_MULTI` | `0x1D` | произвольный SPI-обмен `TxBytes`/`RxBytes`/`RxStartAddr` |
+
+### Flash и extended address
+
+Адрес в `LOAD_ADDRESS` и внутренний счётчик `address` — byte-адрес в
+терминах протокола AVRISP mkII: при программировании/чтении flash он
+увеличивается на 1 после пары байт (low/high), для EEPROM — после каждого
+байта. При переходе счётчика через границу 64 КБ (младшие 16 бит стали
+нулевыми) перед следующей операцией отправляется `LOAD EXTENDED ADDRESS`
+(`0x4D 0x00 <address>>16 0x00`). Бит 31 в `LOAD_ADDRESS` также взводит этот
+флаг.
+
+### Таймауты
+
+Операции `ready/busy`, `value` polling и проверка завершения программирования
+ограничены `poll_limit` итерациями (по умолчанию 100000, переопределяется в
+конфигурации). При исчерпании возвращается `STATUS_RDY_BSY_TOUT` (`0x81`) или
+`STATUS_CMD_TOUT` (`0x80`). Это исключает зависание USB-задачи при
+неотвечающем таргете.
+
+## Host-тесты
+
+`tests/host/test_avrisp.c`, цель `nyausb.avrisp`:
+
+- дескрипторы и перечисление;
+- `SIGN_ON`, параметры, `LOAD_ADDRESS`, `RESET_PROTECTION`, signature/osccal,
+  `SPI_MULTI`, неизвестные команды и drain полного 64-байтного пакета;
+- `ENTER/LEAVE_PROGMODE_ISP`, программирование и чтение flash/EEPROM,
+  256-байтный ответ (несколько IN-пакетов), ответ ровно 64 байта с ZLP,
+  OUT-команды 64+ZLP и 64+6;
+- chip erase с busy polling, таймаут polling, fixed delay, fuse/lock,
+  загрузка extended address через границу 64 КБ и по биту 31.
+
+## Аппаратная проверка
+
+Hardware smoke AVRISP (как и MIDI/MSC) отложен до пакетного прогона на всех
+платах. Для реального таргета приложению нужно реализовать `transfer` поверх
+аппаратного или программного SPI и корректно управлять RESET/SCK; на STM32/
+ESP32/WCH это обычно GPIO + SPI, на AVR — USART в SPI-режиме или bit-bang.

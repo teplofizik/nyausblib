@@ -804,6 +804,18 @@ docs/               архитектура, ADR, портирование, фу�
    MS header, embedded MIDI IN/OUT jacks, bulk IN/OUT 64, CS endpoint
    descriptors, обмен 4-байтными USB-MIDI event packets, host-тесты
    `nyausb.midi` (2 сценария). Hardware smoke — в пакетной проверке.
+
+   **AVRISP mkII (выполнено, host-тесты):** `src/functions/avrisp/avrisp.c`,
+   `include/nyausb/avrisp.h`. Vendor-интерфейс (class 0xFF) + bulk IN/OUT 64,
+   V2 protocol: SIGN_ON, SET/GET_PARAMETER, LOAD_ADDRESS, RESET_PROTECTION,
+   ENTER/LEAVE_PROGMODE_ISP, CHIP_ERASE_ISP, PROGRAM/READ_FLASH/EEPROM_ISP,
+   PROGRAM/READ_FUSE/LOCK_ISP, READ_SIGNATURE/OSCCAL_ISP, SPI_MULTI.
+   Длинные команды (до 266 байт) собираются из нескольких bulk-пакетов,
+   ответы (до 259 байт) дробятся на 64-байтные пакеты с терминальным ZLP;
+   ZLP после полноразмерных команд обрабатывается. Низкоуровневый ISP
+   (SPI byte exchange, RESET, SCK, enable, delay) предоставляет приложение
+   через колбэки. Host-тесты `nyausb.avrisp` (4 сценария). Hardware smoke —
+   в пакетной проверке.
 3. **Conformance-набор бэкенда (выполнено для виртуального хоста).**
    `tests/conformance/conformance_device.c` + `tests/host/test_conformance.c`:
    протокол проверки контроллера/бэкенда, не зависящий от HID/CDC/MSC.

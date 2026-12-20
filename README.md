@@ -21,6 +21,9 @@
   MODE SENSE, TEST UNIT READY и др.), host-тесты `nyausb.msc`;
 - функция MIDI (`nyausb::midi`): USB MIDI 1.0 bulk IN/OUT, USB-MIDI event
   packets, host-тесты `nyausb.midi`;
+- функция AVRISP mkII (`nyausb::avrisp`): V2 protocol поверх bulk IN/OUT
+  (sign-on, параметры, программирование/чтение flash и EEPROM, fuse/lock,
+  signature/osccal, chip erase, SPI multi), host-тесты `nyausb.avrisp`;
 - виртуальный бэкенд/хост и host-тесты логики на ПК;
 - conformance-девайс для проверки бэкендов/контроллеров и хост-скрипт для
   реального ПК;
@@ -40,8 +43,8 @@
   CH32V307 (`port/soc/wch32v307/`): на CH32V307 conformance-набор проходит
   9/9, CDC-эхо 13/64/100/300 байт работает;
 - все запланированные аппаратные бэкенды (ESP32-S3, STM32F4, AVR, STM32F1,
-  WCH32V307) реализованы и проверены; из функций готовы CDC-ACM, HID и MSC
-  (host-тесты), следующие (`midi`, `audio`, ...) ещё не реализованы.
+  WCH32V307) реализованы и проверены; из функций готовы CDC-ACM, HID, MSC,
+  MIDI и AVRISP (host-тесты), `audio` и `network` ещё не реализованы.
 
 ## Документация
 
@@ -50,6 +53,7 @@
 - [Руководство по портированию и conformance-набор](docs/porting.md)
 - [CDC-ACM](docs/functions/cdc_acm.md)
 - [HID](docs/functions/hid.md)
+- [AVRISP mkII](docs/functions/avrisp.md)
 
 ## Сборка и тесты на ПК
 
@@ -97,6 +101,7 @@ target_link_libraries(app PRIVATE
 | `nyausb::hid` | Функция HID (клавиатура/мышь/произвольный HID) |
 | `nyausb::msc` | Функция Mass Storage (BOT + SCSI, блочное устройство) |
 | `nyausb::midi` | Функция USB MIDI 1.0 (bulk IN/OUT) |
+| `nyausb::avrisp` | Функция AVRISP mkII (V2 protocol, bulk IN/OUT) |
 | `nyausb::test_support` | Виртуальный бэкенд, хост и тестовая функция (только для host-тестов) |
 | `nyausb::conformance_device` | Vendor-функция для проверки бэкенда/контроллера (тестовые прошивки и host-тесты) |
 
@@ -121,8 +126,8 @@ definitions или собственным заголовком через CMake-
 ```text
 include/nyausb/      публичные заголовки: устройство, функции, бэкенд, ROM, контроль
 src/core/            переносимое ядро устройства
-src/functions/       переносимые USB-функции (cdc_acm, hid)
-tests/host/          тесты логики на ПК (nyausb.host, nyausb.cdc_acm, nyausb.conformance, nyausb.hid, nyausb.msc, nyausb.midi)
+src/functions/       переносимые USB-функции (cdc_acm, hid, msc, midi, avrisp)
+tests/host/          тесты логики на ПК (nyausb.host, nyausb.cdc_acm, nyausb.conformance, nyausb.hid, nyausb.msc, nyausb.midi, nyausb.avrisp)
 tests/host/support/  mock_backend, vhost, тестовая vendor-функция
 tests/conformance/   conformance_device.[ch] для проверки бэкендов
 tests/hardware/      прошивки: esp32s3/, stm32f4/, stm32f1/, avr/, wch32v307/ (conformance, cdc_acm, esp32s3/hid)
@@ -294,8 +299,8 @@ Conformance-прошивка (`tests/hardware/avr/conformance`, `1209:0002`,
 Планируемые каталоги:
 
 ```text
-src/functions/       hid, msc, midi, audio, net, vendor, ...
-src/services/        переносимые протоколы поверх USB (avrisp, scsi, ...)
+src/functions/       cdc_acm, hid, msc, midi, avrisp, audio, net, vendor, ...
+src/services/        переносимые протоколы поверх USB (scsi, ...)
 port/controller/     драйверы USB-контроллеров (dwc2, stm32_fsdev, avr_usb, ...)
 port/soc/            платформенная обвязка SoC (часы, PHY, прерывания, пины)
 tests/conformance/   общий набор проверок контракта бэкенда
@@ -320,7 +325,8 @@ examples/            примеры приложений и плат
 
 ## Ближайшие шаги
 
-1. Бэкенд ESP32-S3 (DWC2) + проверка conformance-прошивки и smoke-тест CDC-ACM
-   с реальным ПК.
-2. Бэкенды STM32F4/F1, затем AVR/WCH32.
-3. Функции HID, MIDI, MSC, Audio, network; AVRISP как сервис.
+1. Функция Audio UAC1 (потребуется ISO/потоковый контракт бэкендов) и network
+   (RNDIS/ECM); затем пакетная hardware-проверка HID, MSC, MIDI и AVRISP на
+   всех платах.
+2. Расширение матрицы плат и контроллеров (ESP32-S2/C3/C6, STM32F303/F401/F407,
+   STM32WB55, AT32F403A, CY7C68013A, GR-SAKURA и др.).
