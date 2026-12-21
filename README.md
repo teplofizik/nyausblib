@@ -37,7 +37,11 @@
   (`tests/hardware/esp32s3/rndis`, `1209:000C`): Remote NDIS Compatible Device,
   DHCP `192.168.4.2`, Wi-Fi STA + NAPT (ICMP/DNS/HTTP/HTTPS через NAT,
   ~40–55 КБ/с, DNS для клиентов — upstream или fallback `8.8.8.8`);
-  RNDIS на CH32V307 с Ethernet — следующий шаг;
+  RNDIS-донгл на CH32V307 (`tests/hardware/wch32v307/rndis`, `1209:000C`):
+  встроенный 10BASE-T PHY/MAC (polled, цепочки DMA-дескрипторов, обход
+  инверсной полярности PN через `PHY_MDIX`), кадры RNDIS ↔ Ethernet без
+  IP-стека, Windows получает DHCP от LAN-роутера, проверен стабильный трафик
+  ~1.45 ГБ без NDIS reset; CDC-ECM — следующий шаг;
 - виртуальный бэкенд/хост и host-тесты логики на ПК;
 - conformance-девайс для проверки бэкендов/контроллеров и хост-скрипт для
   реального ПК;
@@ -281,6 +285,9 @@ openocd -f <MounRiver>/OpenOCD/bin/wch-riscv.cfg -c "init" -c "halt" \
 после перепрошивки перечисление происходит без переподключения кабеля.
 Conformance-прошивка (`1209:0002`, `WCH32V307-CONF`) проходит 9/9,
 CDC-прошивка (`1209:0001`, `WCH32V307-CDC`) — `cdc_echo.py` 4/4.
+RNDIS-донгл (`tests/hardware/wch32v307/rndis`, `1209:000C`, встроенный
+10BASE-T PHY) собирается так же; подробности и особенности отладки —
+в [docs/functions/rndis.md](docs/functions/rndis.md).
 
 ### AVR (ATmega32U4, Arduino Pro Micro 16 МГц)
 
@@ -346,9 +353,8 @@ examples/            примеры приложений и плат
 
 ## Ближайшие шаги
 
-1. RNDIS на CH32V307 Evaluation Board (Ethernet MAC/PHY); затем CDC-ECM;
-   пакетная hardware-проверка HID, MSC, MIDI и AVRISP на всех платах.
-   (RNDIS + Wi-Fi STA + NAPT на ESP32-S3 проверен: DHCP, ICMP, DNS, HTTP/HTTPS
-   через NAT.)
+1. CDC-ECM; пакетная hardware-проверка HID, MSC, MIDI и AVRISP на всех
+   платах. (RNDIS проверен: ESP32-S3 — Wi-Fi STA + NAPT, DHCP/ICMP/DNS/HTTP;
+   CH32V307 — встроенный 10M Ethernet PHY, DHCP от LAN, стабильный трафик.)
 2. Расширение матрицы плат и контроллеров (ESP32-S2/C3/C6, STM32F303/F401/F407,
    STM32WB55, AT32F403A, CY7C68013A, GR-SAKURA и др.).

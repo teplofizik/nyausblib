@@ -846,7 +846,13 @@ docs/               архитектура, ADR, портирование, фу�
    DHCP-клиентов (upstream из STA или fallback 8.8.8.8; lwIP без DNS-прокси),
    очередь TX-кадров к `nyausb_rndis_send()`. Проверено на Windows: ping
    192.168.4.1/8.8.8.8/1.1.1.1, DNS, HTTP/HTTPS через NAT, загрузка 1 МБ
-   ~40–55 КБ/с. CH32V307 Ethernet — следующий шаг.
+   ~40–55 КБ/с. RNDIS-донгл на CH32V307
+   (`tests/hardware/wch32v307/rndis`, `1209:000C`): polled-драйвер встроенного
+   10BASE-T PHY/MAC (`eth10.c`, PLL3 60 МГц, цепочки DMA-дескрипторов,
+   promiscuous, переключение PN polarity `PHY_MDIX` при CRC-ошибках),
+   кадры RNDIS ↔ Ethernet без IP-стека; Windows получает адрес по DHCP от
+   LAN-роутера (`192.168.1.222`), проверен стабильный трафик ~1.45 ГБ
+   (`rx_drop=0`). CDC-ECM — следующий шаг.
 3. **Conformance-набор бэкенда (выполнено для виртуального хоста).**
    `tests/conformance/conformance_device.c` + `tests/host/test_conformance.c`:
    протокол проверки контроллера/бэкенда, не зависящий от HID/CDC/MSC.

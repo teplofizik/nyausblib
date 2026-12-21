@@ -186,5 +186,51 @@ Microsoft OS 1.0 дескрипторы (через опциональные `os
   (переполнение очереди при всплеске, TCP ретранслирует);
 - `rx_drop = 0`, Wi-Fi-соединение и NAPT стабильны.
 
-Дальнейшие шаги: RNDIS на CH32V307 Evaluation Board (Ethernet MAC/PHY),
-затем CDC-ECM.
+## Прошивка USB-Ethernet донгла CH32V307
+
+`tests/hardware/wch32v307/rndis` (`1209:000C`, серийный номер
+`WCH32V307-RNDIS`, MAC `02:12:09:00:0B:04`) — RNDIS-донгл: кадры от хоста
+(RNDIS bulk OUT) передаются в Ethernet MAC/PHY, принятые из Ethernet кадры
+уходят хосту через `nyausb_rndis_send()`. Стек IP на V307 не нужен: адрес
+хост получает по DHCP от внешнего LAN-роутера.
+
+- `src/eth10.c/h` — минимальный polled-драйвер встроенного 10BASE-T PHY +
+  MAC CH32V307 (по мотивам WCH `EVT/EXAM/ETH/MAC_RAW/eth_driver_10M.c`):
+  клок ETH 60 МГц от PLL3 (`PREDIV2=/2`, `PLL3=*15`), `EXTEN_ETH_10M_EN`,
+  `ETH_SoftwareReset`, конфиг `MACCR`/`MACFFR`/`DMAOMR`, MAC-адрес, сброс
+  PHY (адрес 1) и `PHY_MDIX` = auto, цепочки DMA-дескрипторов (6 RX, 4 TX,
+  буферы по `ETH_MAX_PACKET_SIZE`), `ETH_Start` при подъёме линка;
+  `MACFFR` переводится в promiscuous + receive-all (донгл пропускает все
+  кадры, фильтрацию делает хост). Прерывания ETH не используются, всё
+  опрашивается из главного цикла (`eth10_poll` раз в 50000 итераций).
+- **Полярность внутреннего 10M PHY:** на EVB кадры из Ethernet приходили с
+  `CRC error` (`RDES0.ES=1, CE=1`). Как и в WCH `WCHNET_PhyPNProcess`,
+  `eth10_pn_polarity_poll()` при `MMCRFCECR >= 3` и `MMCRGUFCR == 0`
+  переключает бит PN polarity в `PHY_MDIX` (бит 2) со сбросом MMC-счётчиков;
+  после появления good unicast детект выключается (на плате сработало после
+  2 переключений: `0x0008 -> 0x000C -> 0x0000`).
+- `src/main.c`: `frame_rx` → `eth10_tx()` (паддинг кадров <60 байт до 60),
+  приём из Ethernet в один pending-буфер (`ETH_BUSY` от
+  `nyausb_rndis_send()` удерживает кадр до освобождения TX-буфера);
+  `link_up` всегда 1. Счётчики `g_rndis_rx_to_usb/rx_drop/usb_to_tx/usb_tx_drop`
+  доступны через отладчик.
+- Сборка/прошивка — CMake (`riscv-wch-elf.cmake`, WCH SDK
+  `CH32V307VCT.zip`), MounRiver OpenOCD `wch-riscv.cfg`.
+
+Проверено на Windows (CH32V307VCT6 EVB, встроенный 10M PHY, кабель в тот же
+LAN-роутер):
+
+- адаптер «Remote NDIS Compatible Device #2» получает по DHCP адрес
+  `192.168.1.222/24`, шлюз/DNS `192.168.1.1` (DHCP discover/offer/request/ack
+  проходят через USB ↔ Ethernet);
+- после сброса платы адаптер стабильно работает: принято ~1.45 ГБ / передано
+  ~36 МБ (`rx_to_usb ≈ 2.33 млн` кадров, `rx_drop = 0`, `usb_tx_drop ≈ 0.1 %`),
+  событий NDIS reset (Id 10400) нет;
+- **важно для отладки:** частые остановки ядра через OpenOCD (`halt`) при
+  активном RNDIS приводят к таймаутам и NDIS reset (Id 10400 «hardware has
+  stopped responding to commands»), после чего адаптер показывает старый IP,
+  но трафик замирает до переподключения/сброса платы. Читать диагностику
+  лучше коротким halt или без остановки ядра.
+
+Дальнейшие шаги: CDC-ECM; пакетная hardware-проверка HID, MSC, MIDI и
+AVRISP на всех платах.
