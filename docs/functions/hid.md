@@ -184,3 +184,7 @@ Linux `hid-generic` создаёт `/dev/hidraw0` (`HID_NAME=nyausb nyausb HID`,
 serial `ESP32S3-HID`) пройдены на Raspberry Pi через `/dev/hidraw0`
 (`HID TEST PASS`), а также на Windows через `tools/host/hid_smoke.py`
 (feature SET/GET, эхо OUT→IN, 0 ошибок).
+
+HID на STM32F4 (`tests/hardware/stm32f4/hid`, `1209:0004`, serial
+`STM32F4-HID`, сборка text 18604, data 36, bss 27360) также проверен на
+Raspberry Pi через `/dev/hidraw0` — `HID TEST PASS`.

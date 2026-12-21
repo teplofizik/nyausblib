@@ -789,8 +789,8 @@ docs/               архитектура, ADR, портирование, фу�
    OUT→IN через Windows HID API (`tools/host/hid_smoke.py`) — 0 ошибок.
    Также hardware smoke на CH32V307 (`tests/hardware/wch32v307/hid`,
    `1209:0004`, Raspberry Pi): `hidraw`, feature GET/SET (9-байтный буфер с
-   report ID 0) и эхо OUT→IN. На ESP32-S3 те же проверки `hidraw` также
-   пройдены на Raspberry Pi. Описание — в
+   report ID 0) и эхо OUT→IN. На ESP32-S3 и STM32F4 те же проверки
+   `hidraw` также пройдены на Raspberry Pi. Описание — в
    [docs/functions/hid.md](functions/hid.md).
 
    **MSC (выполнено, host-тесты + hardware):** `src/functions/msc/msc.c`,
@@ -801,18 +801,21 @@ docs/               архитектура, ADR, портирование, фу�
    GET_MAX_LUN/BULK_ONLY_MASS_STORAGE_RESET. Блочное устройство — через
    колбэки `read/write/ready/flush` без 512-байтного буфера в функции.
    Host-тесты `nyausb.msc` (4 сценария). Hardware smoke на CH32V307
-   (`tests/hardware/wch32v307/msc`, `1209:0005`) и ESP32-S3
-   (`tests/hardware/esp32s3/msc`, `1209:0005`), Raspberry Pi:
-   `usb-storage`, `/dev/sda`, RAM-диск 16×512 — чтение/запись секторов.
-   Описание — в [docs/functions/msc.md](functions/msc.md).
+   (`tests/hardware/wch32v307/msc`, `1209:0005`), ESP32-S3
+   (`tests/hardware/esp32s3/msc`, `1209:0005`) и STM32F4
+   (`tests/hardware/stm32f4/msc`, `1209:0005`), Raspberry Pi:
+   `usb-storage`, `/dev/sda`, RAM-диск 16×512 — чтение/запись секторов
+   (STM32F4 MSC — с `HAL_Delay(1)` в главном цикле). Описание — в
+   [docs/functions/msc.md](functions/msc.md).
 
    **MIDI (выполнено, host-тесты + hardware):** `src/functions/midi/midi.c`,
    `include/nyausb/midi.h`. USB MIDI 1.0 (class 0x01, subclass 0x03):
    MS header, embedded MIDI IN/OUT jacks, bulk IN/OUT 64, CS endpoint
    descriptors, обмен 4-байтными USB-MIDI event packets, host-тесты
    `nyausb.midi` (2 сценария). Hardware smoke на CH32V307
-   (`tests/hardware/wch32v307/midi`, `1209:0006`) и ESP32-S3
-   (`tests/hardware/esp32s3/midi`, `1209:0006`), Raspberry Pi:
+   (`tests/hardware/wch32v307/midi`, `1209:0006`), ESP32-S3
+   (`tests/hardware/esp32s3/midi`, `1209:0006`) и STM32F4
+   (`tests/hardware/stm32f4/midi`, `1209:0006`), Raspberry Pi:
    `snd-usb-audio`, `amidi`, эхо MIDI-событий; на ESP32-S3 также проверено
    через Windows `winmm`. Описание — в
    [docs/functions/midi.md](functions/midi.md).
@@ -828,8 +831,9 @@ docs/               архитектура, ADR, портирование, фу�
    обрабатывается. Низкоуровневый ISP (SPI byte exchange, RESET, SCK, enable,
    delay) предоставляет приложение через колбэки. Host-тесты `nyausb.avrisp`
    (4 сценария). Hardware smoke на CH32V307
-   (`tests/hardware/wch32v307/avrisp`, `1209:0007`) и ESP32-S3
-   (`tests/hardware/esp32s3/avrisp`, `1209:0007`), Raspberry Pi: `pyusb`
+   (`tests/hardware/wch32v307/avrisp`, `1209:0007`), ESP32-S3
+   (`tests/hardware/esp32s3/avrisp`, `1209:0007`) и STM32F4
+   (`tests/hardware/stm32f4/avrisp`, `1209:0007`), Raspberry Pi: `pyusb`
    V2-тест с встроенным эмулятором AVR-таргета (flash/EEPROM, signature
    `1E 95 0F`, erase, ZLP, SPI_MULTI). Описание — в
    [docs/functions/avrisp.md](functions/avrisp.md).
@@ -929,7 +933,11 @@ docs/               архитектура, ADR, портирование, фу�
    STM32F4 — в `port/soc/stm32f4/` (CMSIS, PA11/PA12 AF10, OTG_FS clock/IRQ,
    GCCFG, TRDT=6, FIFO 80+5×16 при 320 словах). Тестовая прошивка —
    `tests/hardware/stm32f4/conformance` (9/9) и `tests/hardware/stm32f4/cdc_acm`
-   (CDC-эхо 13/64/100/300 байт).
+   (CDC-эхо 13/64/100/300 байт). На STM32F411 также проверены smoke-прошивки
+   `tests/hardware/stm32f4/{hid,msc,midi,avrisp}` (`1209:0004`..`1209:0007`)
+   на Raspberry Pi; для MSC в главном цикле нужен `HAL_Delay(1)` (без него
+   первый `READ(10)` после перечисления зависает после первого 64-байтного
+   IN-пакета до USB reset).
 6. **Бэкенд AVR (ATmega32U4) (реализован; conformance 9/9, CDC 4/4).**
    Контроллерный слой `port/controller/avr_usb/` (single-bank, FIFO
    обрабатывается в task-контексте, ISR только собирает события), SoC-обвязка

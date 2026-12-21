@@ -15,26 +15,30 @@
 - функция CDC-ACM (`nyausb::cdc_acm`);
 - функция HID (`nyausb::hid`): generic/boot HID с interrupt IN/OUT,
   report descriptor из ROM, class-запросы, `GET_REPORT`/`SET_REPORT`;
-  host-тесты `nyausb.hid`; hardware smoke на ESP32-S3 (`1209:0004`) и
-  CH32V307 (`tests/hardware/wch32v307/hid`, `1209:0004`, Raspberry Pi:
-  `hidraw`, feature GET/SET и эхо OUT→IN);
+  host-тесты `nyausb.hid`; hardware smoke на ESP32-S3 (`1209:0004`),
+  CH32V307 (`tests/hardware/wch32v307/hid`, `1209:0004`) и STM32F4
+  (`tests/hardware/stm32f4/hid`, `1209:0004`), Raspberry Pi: `hidraw`,
+  feature GET/SET и эхо OUT→IN;
 - функция MSC (`nyausb::msc`): Bulk-Only Transport + SCSI-подмножество для
   блочного устройства (INQUIRY, READ/WRITE(10), READ CAPACITY, REQUEST SENSE,
   MODE SENSE, TEST UNIT READY и др.), host-тесты `nyausb.msc`; hardware
-  smoke на CH32V307 (`tests/hardware/wch32v307/msc`, `1209:0005`) и
-  ESP32-S3 (`tests/hardware/esp32s3/msc`, `1209:0005`), Raspberry Pi:
-  `usb-storage`, RAM-диск 16×512, чтение/запись секторов;
+  smoke на CH32V307 (`tests/hardware/wch32v307/msc`, `1209:0005`),
+  ESP32-S3 (`tests/hardware/esp32s3/msc`, `1209:0005`) и STM32F4
+  (`tests/hardware/stm32f4/msc`, `1209:0005`), Raspberry Pi: `usb-storage`,
+  RAM-диск 16×512, чтение/запись секторов;
 - функция MIDI (`nyausb::midi`): USB MIDI 1.0 bulk IN/OUT, USB-MIDI event
   packets, host-тесты `nyausb.midi`; hardware smoke на CH32V307
-  (`tests/hardware/wch32v307/midi`, `1209:0006`) и ESP32-S3
-  (`tests/hardware/esp32s3/midi`, `1209:0006`), Raspberry Pi:
+  (`tests/hardware/wch32v307/midi`, `1209:0006`), ESP32-S3
+  (`tests/hardware/esp32s3/midi`, `1209:0006`) и STM32F4
+  (`tests/hardware/stm32f4/midi`, `1209:0006`), Raspberry Pi:
   `snd-usb-audio`, `amidi`, эхо событий (на ESP32-S3 также Windows `winmm`);
 - функция AVRISP mkII (`nyausb::avrisp`): V2 protocol поверх bulk IN/OUT
   (sign-on, параметры, программирование/чтение flash и EEPROM, fuse/lock,
   signature/osccal, chip erase, SPI multi), host-тесты `nyausb.avrisp`;
-  hardware smoke на CH32V307 (`tests/hardware/wch32v307/avrisp`, `1209:0007`)
-  и ESP32-S3 (`tests/hardware/esp32s3/avrisp`, `1209:0007`), Raspberry Pi:
-  `pyusb` V2-тест с эмулятором AVR-таргета;
+  hardware smoke на CH32V307 (`tests/hardware/wch32v307/avrisp`, `1209:0007`),
+  ESP32-S3 (`tests/hardware/esp32s3/avrisp`, `1209:0007`) и STM32F4
+  (`tests/hardware/stm32f4/avrisp`, `1209:0007`), Raspberry Pi: `pyusb`
+  V2-тест с эмулятором AVR-таргета;
 - функция Audio UAC1 (`nyausb::audio`): AudioControl + AudioStreaming
   интерфейсы, ISO OUT playback и ISO IN capture (PCM 16 бит, 44.1/48 кГц),
   sampling frequency, mute/volume, host-тесты `nyausb.audio`;
@@ -273,6 +277,18 @@ CDC-эхо (`1209:0001`): тот же рецепт с каталогом `tests/
 стандартный бесконечный обработчик. После прошивки устройство появляется как
 `1209:0002` (`STM32F4-CONF`) и проходит тот же `conformance_usb.py` (9/9).
 
+Донглы новых функций (`tests/hardware/stm32f4/{hid,msc,midi,avrisp}`,
+`1209:0004`/`1209:0005`/`1209:0006`/`1209:0007`) собираются той же схемой
+CMake + HAL и прошиваются через ST-Link (`st-flash --reset write
+<path>/nyausb_stm32f4_<fn>.bin 0x08000000`). Все четыре проверены на
+Raspberry Pi по нативному USB: HID (`hidraw`), MSC (`usb-storage`,
+`/dev/sda`, RAM-диск 16×512), MIDI (`amidi`, эхо событий) и AVRISP
+(`pyusb` V2-тест с эмулятором AVR-таргета). Для STM32F4 MSC в главном
+цикле нужен `HAL_Delay(1)`: без него первый `READ(10)` на 512 байт после
+перечисления зависает после первого 64-байтного IN-пакета до USB reset.
+Подробности — в [docs/functions/msc.md](docs/functions/msc.md) и других
+документах функций.
+
 ### STM32F1 (STM32F103C8/CB, USB FS device)
 
 ```sh
@@ -413,7 +429,7 @@ examples/            примеры приложений и плат
 ## Ближайшие шаги
 
 1. Пакетная hardware-проверка HID, MSC, MIDI и AVRISP на остальных платах
-   (STM32F4/F1, AVR): на CH32V307 и ESP32-S3 все четыре проверены на
+   (STM32F1, AVR): на CH32V307, ESP32-S3 и STM32F4 все четыре проверены на
    Raspberry Pi — HID (`hidraw`), MSC (`usb-storage`, RAM-диск), MIDI
    (`amidi`), AVRISP (`pyusb`, эмулятор AVR-таргета); на ESP32-S3 HID также
    проверен через Windows HID API, MIDI — через Windows `winmm`. (RNDIS,

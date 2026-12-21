@@ -99,10 +99,19 @@ bulk OUT до конца команды. SCSI-подмножество: `TEST UN
     интерфейса `MSC`. Сборка: text 16408, data 0, bss 12224;
   - `tests/hardware/esp32s3/msc` (`1209:0005`, product `nyausb MSC`, serial
     `ESP32S3-MSC`) — тот же RAM-диск/SCSI на PlatformIO + ESP-IDF (DWC2);
-    сборка: RAM 23648 Б, flash 231081 Б.
+    сборка: RAM 23648 Б, flash 231081 Б;
+  - `tests/hardware/stm32f4/msc` (`1209:0005`, product `nyausb MSC`, serial
+    `STM32F4-MSC`) — тот же RAM-диск/SCSI на CMake + STM32F4 HAL (DWC2,
+    OTG FS); сборка: text 20696, data 28, bss 35520. В главном цикле
+    используется `HAL_Delay(1)`: без него первый `READ(10)` на 512 байт
+    после перечисления отдаёт только первый 64-байтный пакет и зависает до
+    USB reset (после reset повторное чтение проходит). Попытка перенести
+    запись TX FIFO до `EPENA` в общем DWC2-бэкенде сломала IN-обмен и была
+    отменена.
 
-Проверено на Raspberry Pi (Raspberry Pi OS, kernel 6.18, aarch64) для обеих
-плат: Linux `usb-storage` создаёт `/dev/sda`; `lsblk` показывает
+Проверено на Raspberry Pi (Raspberry Pi OS, kernel 6.18, aarch64) для всех
+трёх плат (CH32V307, ESP32-S3, STM32F4): Linux `usb-storage` создаёт
+`/dev/sda`; `lsblk` показывает
 `sda 8K nyausb RAMDisk 16x512 usb`; dmesg — `16 512-byte logical blocks`.
 Начальный паттерн совпал в секторах 0/1/7/15; запись паттерна
 `(0x5A + i * 7) & 0xFF` в сектора 2 и 15 с `O_SYNC` + `fsync` +
