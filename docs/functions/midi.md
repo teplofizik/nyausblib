@@ -74,16 +74,25 @@ nyausb_init(&dev, backend, &cfg, functions, 1);
 
 - Host-тесты: `tests/host/test_midi.c`, CTest-имя `nyausb.midi` (2 сценария:
   дескрипторы/перечисление и IN/OUT-обмен).
-- Hardware smoke: `tests/hardware/wch32v307/midi` (`1209:0006`, product
-  `nyausb MIDI`, serial `WCH32V307-MIDI`) — эхо: принятый bulk OUT пакет
-  (до 64 байт, кратный 4) копируется в pending-буфер и отправляется обратно
-  через `nyausb_midi_write()`; при занятом IN пакет ждёт. Сборка: text
-  13652, data 0, bss 4016.
+- Hardware smoke:
+  - `tests/hardware/wch32v307/midi` (`1209:0006`, product `nyausb MIDI`,
+    serial `WCH32V307-MIDI`) — эхо: принятый bulk OUT пакет (до 64 байт,
+    кратный 4) копируется в pending-буфер и отправляется обратно через
+    `nyausb_midi_write()`; при занятом IN пакет ждёт. Сборка: text 13652,
+    data 0, bss 4016;
+  - `tests/hardware/esp32s3/midi` (`1209:0006`, product `nyausb MIDI`,
+    serial `ESP32S3-MIDI`) — тот же loopback на PlatformIO + ESP-IDF (DWC2).
+    Сборка: RAM 15440 Б, flash 228149 Б.
 
-Проверено на Raspberry Pi (Raspberry Pi OS, kernel 6.18, aarch64):
-Linux `snd-usb-audio` создаёт `/dev/snd/midiC2D0`; `amidi -l` показывает
+Проверено на Raspberry Pi (Raspberry Pi OS, kernel 6.18, aarch64) для обеих
+плат: Linux `snd-usb-audio` создаёт `/dev/snd/midiC2D0`; `amidi -l` показывает
 `IO hw:2,0,0 nyausb MIDI MIDI 1`; dmesg отмечает fallback на MIDI 1.0.
 `amidi -p hw:2,0,0 -S "90 3C 7F"` возвращает через `amidi -d` событие
 `90 3C 7F`; несколько событий (`80 3C 00` и `B0 01 40`) возвращаются как
-`80 3C 00 B0 01 40` — `MIDI TEST PASS`. (Проверка — USB-loopback smoke, без
-внешнего MIDI-синтезатора.)
+`80 3C 00 B0 01 40` — `MIDI TEST PASS`.
+
+На Windows ESP32-S3-вариант также проверен через `winmm` (`midiIn`/`midiOut`):
+устройство видно как `nyausb MIDI` (MIDI IN 1 шт., MIDI OUT 1 шт.), note-on
+`90 3C 7F` и события `80 3C 00` + `B0 01 40` возвращаются в `midiIn`
+— `MIDI TEST PASS`. (Проверки — USB-loopback smoke, без внешнего
+MIDI-синтезатора.)

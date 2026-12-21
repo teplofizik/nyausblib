@@ -789,7 +789,8 @@ docs/               архитектура, ADR, портирование, фу�
    OUT→IN через Windows HID API (`tools/host/hid_smoke.py`) — 0 ошибок.
    Также hardware smoke на CH32V307 (`tests/hardware/wch32v307/hid`,
    `1209:0004`, Raspberry Pi): `hidraw`, feature GET/SET (9-байтный буфер с
-   report ID 0) и эхо OUT→IN. Описание — в
+   report ID 0) и эхо OUT→IN. На ESP32-S3 те же проверки `hidraw` также
+   пройдены на Raspberry Pi. Описание — в
    [docs/functions/hid.md](functions/hid.md).
 
    **MSC (выполнено, host-тесты + hardware):** `src/functions/msc/msc.c`,
@@ -800,7 +801,8 @@ docs/               архитектура, ADR, портирование, фу�
    GET_MAX_LUN/BULK_ONLY_MASS_STORAGE_RESET. Блочное устройство — через
    колбэки `read/write/ready/flush` без 512-байтного буфера в функции.
    Host-тесты `nyausb.msc` (4 сценария). Hardware smoke на CH32V307
-   (`tests/hardware/wch32v307/msc`, `1209:0005`, Raspberry Pi):
+   (`tests/hardware/wch32v307/msc`, `1209:0005`) и ESP32-S3
+   (`tests/hardware/esp32s3/msc`, `1209:0005`), Raspberry Pi:
    `usb-storage`, `/dev/sda`, RAM-диск 16×512 — чтение/запись секторов.
    Описание — в [docs/functions/msc.md](functions/msc.md).
 
@@ -809,8 +811,10 @@ docs/               архитектура, ADR, портирование, фу�
    MS header, embedded MIDI IN/OUT jacks, bulk IN/OUT 64, CS endpoint
    descriptors, обмен 4-байтными USB-MIDI event packets, host-тесты
    `nyausb.midi` (2 сценария). Hardware smoke на CH32V307
-   (`tests/hardware/wch32v307/midi`, `1209:0006`, Raspberry Pi):
-   `snd-usb-audio`, `amidi`, эхо MIDI-событий. Описание — в
+   (`tests/hardware/wch32v307/midi`, `1209:0006`) и ESP32-S3
+   (`tests/hardware/esp32s3/midi`, `1209:0006`), Raspberry Pi:
+   `snd-usb-audio`, `amidi`, эхо MIDI-событий; на ESP32-S3 также проверено
+   через Windows `winmm`. Описание — в
    [docs/functions/midi.md](functions/midi.md).
 
    **AVRISP mkII (выполнено, host-тесты + hardware):**
@@ -823,10 +827,12 @@ docs/               архитектура, ADR, портирование, фу�
    64-байтные пакеты с терминальным ZLP; ZLP после полноразмерных команд
    обрабатывается. Низкоуровневый ISP (SPI byte exchange, RESET, SCK, enable,
    delay) предоставляет приложение через колбэки. Host-тесты `nyausb.avrisp`
-   (4 сценария). Hardware smoke на CH32V307 (`tests/hardware/wch32v307/avrisp`,
-   `1209:0007`, Raspberry Pi): `pyusb` V2-тест с встроенным эмулятором
-   AVR-таргета (flash/EEPROM, signature `1E 95 0F`, erase, ZLP, SPI_MULTI).
-   Описание — в [docs/functions/avrisp.md](functions/avrisp.md).
+   (4 сценария). Hardware smoke на CH32V307
+   (`tests/hardware/wch32v307/avrisp`, `1209:0007`) и ESP32-S3
+   (`tests/hardware/esp32s3/avrisp`, `1209:0007`), Raspberry Pi: `pyusb`
+   V2-тест с встроенным эмулятором AVR-таргета (flash/EEPROM, signature
+   `1E 95 0F`, erase, ZLP, SPI_MULTI). Описание — в
+   [docs/functions/avrisp.md](functions/avrisp.md).
 
    **Audio UAC1 (выполнено, host-тесты + hardware):** `src/functions/audio/audio.c`,
    `include/nyausb/audio.h`. AudioControl interface (header, Input/Output

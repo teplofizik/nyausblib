@@ -179,3 +179,8 @@ Linux `hid-generic` создаёт `/dev/hidraw0` (`HID_NAME=nyausb nyausb HID`,
   `00 A0 A1 A2 A3 A4 A5 A6 A7` → GET возвращает те же байты;
 - `write()` Output-отчёта `01 02 03 04 05 06 07 08` → `read()` Input-отчёта
   возвращает `01 02 03 04 05 06 07 08` — `HID TEST PASS`.
+
+Те же проверки HID на ESP32-S3 (`tests/hardware/esp32s3/hid`, `1209:0004`,
+serial `ESP32S3-HID`) пройдены на Raspberry Pi через `/dev/hidraw0`
+(`HID TEST PASS`), а также на Windows через `tools/host/hid_smoke.py`
+(feature SET/GET, эхо OUT→IN, 0 ошибок).

@@ -21,17 +21,20 @@
 - функция MSC (`nyausb::msc`): Bulk-Only Transport + SCSI-подмножество для
   блочного устройства (INQUIRY, READ/WRITE(10), READ CAPACITY, REQUEST SENSE,
   MODE SENSE, TEST UNIT READY и др.), host-тесты `nyausb.msc`; hardware
-  smoke на CH32V307 (`tests/hardware/wch32v307/msc`, `1209:0005`,
-  Raspberry Pi: `usb-storage`, RAM-диск 16×512, чтение/запись секторов);
+  smoke на CH32V307 (`tests/hardware/wch32v307/msc`, `1209:0005`) и
+  ESP32-S3 (`tests/hardware/esp32s3/msc`, `1209:0005`), Raspberry Pi:
+  `usb-storage`, RAM-диск 16×512, чтение/запись секторов;
 - функция MIDI (`nyausb::midi`): USB MIDI 1.0 bulk IN/OUT, USB-MIDI event
   packets, host-тесты `nyausb.midi`; hardware smoke на CH32V307
-  (`tests/hardware/wch32v307/midi`, `1209:0006`, Raspberry Pi:
-  `snd-usb-audio`, `amidi`, эхо событий);
+  (`tests/hardware/wch32v307/midi`, `1209:0006`) и ESP32-S3
+  (`tests/hardware/esp32s3/midi`, `1209:0006`), Raspberry Pi:
+  `snd-usb-audio`, `amidi`, эхо событий (на ESP32-S3 также Windows `winmm`);
 - функция AVRISP mkII (`nyausb::avrisp`): V2 protocol поверх bulk IN/OUT
   (sign-on, параметры, программирование/чтение flash и EEPROM, fuse/lock,
   signature/osccal, chip erase, SPI multi), host-тесты `nyausb.avrisp`;
-  hardware smoke на CH32V307 (`tests/hardware/wch32v307/avrisp`, `1209:0007`,
-  Raspberry Pi: `pyusb` V2-тест с эмулятором AVR-таргета);
+  hardware smoke на CH32V307 (`tests/hardware/wch32v307/avrisp`, `1209:0007`)
+  и ESP32-S3 (`tests/hardware/esp32s3/avrisp`, `1209:0007`), Raspberry Pi:
+  `pyusb` V2-тест с эмулятором AVR-таргета;
 - функция Audio UAC1 (`nyausb::audio`): AudioControl + AudioStreaming
   интерфейсы, ISO OUT playback и ISO IN capture (PCM 16 бит, 44.1/48 кГц),
   sampling frequency, mute/volume, host-тесты `nyausb.audio`;
@@ -237,6 +240,18 @@ python tools/host/hid_smoke.py --vid 0x1209 --pid 0x0004
 Устройство определяется Windows как HIDClass, feature-отчёт и эхо
 OUT→IN проходят (0 ошибок). Подробности — в [docs/functions/hid.md](docs/functions/hid.md).
 
+MSC/MIDI/AVRISP smoke-прошивки (`tests/hardware/esp32s3/{msc,midi,avrisp}`,
+`1209:0005`/`1209:0006`/`1209:0007`) собираются тем же PlatformIO и проверены
+на Raspberry Pi по нативному USB (CH343 — UART для прошивки с ПК):
+MSC — `usb-storage`, `/dev/sda`, RAM-диск 16×512 (начальный паттерн и
+запись/чтение секторов); MIDI — `snd-usb-audio`, `amidi`, эхо событий
+`90 3C 7F` и `80 3C 00 B0 01 40`; AVRISP — `pyusb` V2-тест с встроенным
+эмулятором AVR-таргета (flash/EEPROM, signature `1E 95 0F`, erase, ZLP,
+SPI_MULTI). HID на ESP32-S3 также прошёл `hidraw`-тест на RPi. Подробности —
+в [docs/functions/msc.md](docs/functions/msc.md),
+[docs/functions/midi.md](docs/functions/midi.md),
+[docs/functions/avrisp.md](docs/functions/avrisp.md).
+
 ### STM32F4 (STM32F411, OTG FS)
 
 ```sh
@@ -398,12 +413,13 @@ examples/            примеры приложений и плат
 ## Ближайшие шаги
 
 1. Пакетная hardware-проверка HID, MSC, MIDI и AVRISP на остальных платах
-   (ESP32-S3, STM32F4/F1, AVR): на CH32V307 все четыре проверены на
+   (STM32F4/F1, AVR): на CH32V307 и ESP32-S3 все четыре проверены на
    Raspberry Pi — HID (`hidraw`), MSC (`usb-storage`, RAM-диск), MIDI
-   (`amidi`), AVRISP (`pyusb`, эмулятор AVR-таргета). (RNDIS, CDC-NCM и
-   CDC-ECM проверены: ESP32-S3 — Wi-Fi STA + NAPT, DHCP/ICMP/DNS/HTTP;
-   CH32V307 — встроенный 10M Ethernet PHY; NCM — UsbNcm Host Device, DHCP
-   от LAN, 1 МБ ~496 КБ/с; ECM — Raspberry Pi OS `cdc_ether`, DHCP,
-   ping/DNS/HTTPS, 1 МБ ~234 КБ/с.)
+   (`amidi`), AVRISP (`pyusb`, эмулятор AVR-таргета); на ESP32-S3 HID также
+   проверен через Windows HID API, MIDI — через Windows `winmm`. (RNDIS,
+   CDC-NCM и CDC-ECM проверены: ESP32-S3 — Wi-Fi STA + NAPT,
+   DHCP/ICMP/DNS/HTTP; CH32V307 — встроенный 10M Ethernet PHY; NCM — UsbNcm
+   Host Device, DHCP от LAN, 1 МБ ~496 КБ/с; ECM — Raspberry Pi OS
+   `cdc_ether`, DHCP, ping/DNS/HTTPS, 1 МБ ~234 КБ/с.)
 2. Расширение матрицы плат и контроллеров (ESP32-S2/C3/C6, STM32F303/F401/F407,
    STM32WB55, AT32F403A, CY7C68013A, GR-SAKURA и др.).

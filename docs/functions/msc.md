@@ -91,16 +91,23 @@ bulk OUT до конца команды. SCSI-подмножество: `TEST UN
 - Host-тесты: `tests/host/test_msc.c`, CTest-имя `nyausb.msc` (4 сценария:
   дескрипторы и class-запросы, INQUIRY/READ CAPACITY/MODE SENSE, READ/WRITE,
   write-protect и некорректные CBW).
-- Hardware smoke: `tests/hardware/wch32v307/msc` (`1209:0005`, product
-  `nyausb MSC`, serial `WCH32V307-MSC`) — BOT/MSC с RAM-диском
-  `s_disk[16][512]` (16 логических блоков по 512 байт), начальный
-  детерминированный паттерн `(lba * 37 + i) & 0xFF`, INQUIRY
-  `nyausb`/`RAMDisk 16x512`/`1.0`, строка интерфейса `MSC`. Сборка: text
-  16408, data 0, bss 12224.
+- Hardware smoke:
+  - `tests/hardware/wch32v307/msc` (`1209:0005`, product `nyausb MSC`,
+    serial `WCH32V307-MSC`) — BOT/MSC с RAM-диском `s_disk[16][512]`
+    (16 логических блоков по 512 байт), начальный детерминированный паттерн
+    `(lba * 37 + i) & 0xFF`, INQUIRY `nyausb`/`RAMDisk 16x512`/`1.0`, строка
+    интерфейса `MSC`. Сборка: text 16408, data 0, bss 12224;
+  - `tests/hardware/esp32s3/msc` (`1209:0005`, product `nyausb MSC`, serial
+    `ESP32S3-MSC`) — тот же RAM-диск/SCSI на PlatformIO + ESP-IDF (DWC2);
+    сборка: RAM 23648 Б, flash 231081 Б.
 
-Проверено на Raspberry Pi (Raspberry Pi OS, kernel 6.18, aarch64):
-Linux `usb-storage` создаёт `/dev/sda`; `lsblk` показывает
+Проверено на Raspberry Pi (Raspberry Pi OS, kernel 6.18, aarch64) для обеих
+плат: Linux `usb-storage` создаёт `/dev/sda`; `lsblk` показывает
 `sda 8K nyausb RAMDisk 16x512 usb`; dmesg — `16 512-byte logical blocks`.
 Начальный паттерн совпал в секторах 0/1/7/15; запись паттерна
 `(0x5A + i * 7) & 0xFF` в сектора 2 и 15 с `O_SYNC` + `fsync` +
 `blockdev --flushbufs` и последующее чтение также совпали — `MSC TEST PASS`.
+На Windows ESP32-S3-вариант также перечисляется как
+`USBSTOR\DISK&VEN_NYAUSB&PROD_RAMDISK_16X512&REV_1.0\ESP32S3-MSC&0`
+(`Win32_DiskDrive`: 8192 байт); прямой доступ к `\\.\PhysicalDriveN`
+без прав администратора недоступен, поэтому data path проверялся на Linux.
