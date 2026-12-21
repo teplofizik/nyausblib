@@ -188,3 +188,7 @@ serial `ESP32S3-HID`) пройдены на Raspberry Pi через `/dev/hidraw
 HID на STM32F4 (`tests/hardware/stm32f4/hid`, `1209:0004`, serial
 `STM32F4-HID`, сборка text 18604, data 36, bss 27360) также проверен на
 Raspberry Pi через `/dev/hidraw0` — `HID TEST PASS`.
+
+HID на STM32F1 (`tests/hardware/stm32f1/hid`, `1209:0004`, serial
+`STM32F1-HID`, сборка text 15256, data 24, bss 4948) проверен на Raspberry Pi
+через `/dev/hidraw0` — `HID TEST PASS`.

@@ -16,28 +16,32 @@
 - функция HID (`nyausb::hid`): generic/boot HID с interrupt IN/OUT,
   report descriptor из ROM, class-запросы, `GET_REPORT`/`SET_REPORT`;
   host-тесты `nyausb.hid`; hardware smoke на ESP32-S3 (`1209:0004`),
-  CH32V307 (`tests/hardware/wch32v307/hid`, `1209:0004`) и STM32F4
-  (`tests/hardware/stm32f4/hid`, `1209:0004`), Raspberry Pi: `hidraw`,
+  CH32V307 (`tests/hardware/wch32v307/hid`, `1209:0004`), STM32F4
+  (`tests/hardware/stm32f4/hid`, `1209:0004`) и STM32F1
+  (`tests/hardware/stm32f1/hid`, `1209:0004`), Raspberry Pi: `hidraw`,
   feature GET/SET и эхо OUT→IN;
 - функция MSC (`nyausb::msc`): Bulk-Only Transport + SCSI-подмножество для
   блочного устройства (INQUIRY, READ/WRITE(10), READ CAPACITY, REQUEST SENSE,
   MODE SENSE, TEST UNIT READY и др.), host-тесты `nyausb.msc`; hardware
   smoke на CH32V307 (`tests/hardware/wch32v307/msc`, `1209:0005`),
-  ESP32-S3 (`tests/hardware/esp32s3/msc`, `1209:0005`) и STM32F4
-  (`tests/hardware/stm32f4/msc`, `1209:0005`), Raspberry Pi: `usb-storage`,
+  ESP32-S3 (`tests/hardware/esp32s3/msc`, `1209:0005`), STM32F4
+  (`tests/hardware/stm32f4/msc`, `1209:0005`) и STM32F1
+  (`tests/hardware/stm32f1/msc`, `1209:0005`), Raspberry Pi: `usb-storage`,
   RAM-диск 16×512, чтение/запись секторов;
 - функция MIDI (`nyausb::midi`): USB MIDI 1.0 bulk IN/OUT, USB-MIDI event
   packets, host-тесты `nyausb.midi`; hardware smoke на CH32V307
   (`tests/hardware/wch32v307/midi`, `1209:0006`), ESP32-S3
-  (`tests/hardware/esp32s3/midi`, `1209:0006`) и STM32F4
-  (`tests/hardware/stm32f4/midi`, `1209:0006`), Raspberry Pi:
+  (`tests/hardware/esp32s3/midi`, `1209:0006`), STM32F4
+  (`tests/hardware/stm32f4/midi`, `1209:0006`) и STM32F1
+  (`tests/hardware/stm32f1/midi`, `1209:0006`), Raspberry Pi:
   `snd-usb-audio`, `amidi`, эхо событий (на ESP32-S3 также Windows `winmm`);
 - функция AVRISP mkII (`nyausb::avrisp`): V2 protocol поверх bulk IN/OUT
   (sign-on, параметры, программирование/чтение flash и EEPROM, fuse/lock,
   signature/osccal, chip erase, SPI multi), host-тесты `nyausb.avrisp`;
   hardware smoke на CH32V307 (`tests/hardware/wch32v307/avrisp`, `1209:0007`),
-  ESP32-S3 (`tests/hardware/esp32s3/avrisp`, `1209:0007`) и STM32F4
-  (`tests/hardware/stm32f4/avrisp`, `1209:0007`), Raspberry Pi: `pyusb`
+  ESP32-S3 (`tests/hardware/esp32s3/avrisp`, `1209:0007`), STM32F4
+  (`tests/hardware/stm32f4/avrisp`, `1209:0007`) и STM32F1
+  (`tests/hardware/stm32f1/avrisp`, `1209:0007`), Raspberry Pi: `pyusb`
   V2-тест с эмулятором AVR-таргета;
 - функция Audio UAC1 (`nyausb::audio`): AudioControl + AudioStreaming
   интерфейсы, ISO OUT playback и ISO IN capture (PCM 16 бит, 44.1/48 кГц),
@@ -317,6 +321,16 @@ Conformance-прошивка (`tests/hardware/stm32f1/conformance`, `1209:0002`,
 (`tests/hardware/stm32f1/cdc_acm`, `1209:0001`, `STM32F1-CDC`) —
 `tools/host/cdc_echo.py` 4/4 (13/64/100/300 байт).
 
+Донглы новых функций (`tests/hardware/stm32f1/{hid,msc,midi,avrisp}`,
+`1209:0004`..`1209:0007`, serial `STM32F1-*`) собираются тем же CMake и
+прошиваются через ST-Link (`st-flash --reset write <bin> 0x08000000`). Все
+четыре проверены на Raspberry Pi: HID (`hidraw`), MSC (`usb-storage`,
+`/dev/sda`, RAM-диск 16×512), MIDI (`amidi`), AVRISP (`pyusb`, эмулятор
+AVR-таргета). После смены прошивки на Blue Pill аппаратный pull-up не даёт
+хосту увидеть disconnect; на Linux перечисление принудительно обновляется
+сбросом порта (`USBDEVFS_RESET`, ioctl `0x5514`) — ядро пишет `device
+firmware changed` и заново читает дескрипторы.
+
 ### WCH32V307 (CH32V307VCT6, USBFS device)
 
 ```sh
@@ -428,8 +442,8 @@ examples/            примеры приложений и плат
 
 ## Ближайшие шаги
 
-1. Пакетная hardware-проверка HID, MSC, MIDI и AVRISP на остальных платах
-   (STM32F1, AVR): на CH32V307, ESP32-S3 и STM32F4 все четыре проверены на
+1. Пакетная hardware-проверка HID, MSC, MIDI и AVRISP на оставшейся плате
+   AVR: на CH32V307, ESP32-S3, STM32F4 и STM32F1 все четыре проверены на
    Raspberry Pi — HID (`hidraw`), MSC (`usb-storage`, RAM-диск), MIDI
    (`amidi`), AVRISP (`pyusb`, эмулятор AVR-таргета); на ESP32-S3 HID также
    проверен через Windows HID API, MIDI — через Windows `winmm`. (RNDIS,

@@ -789,7 +789,7 @@ docs/               архитектура, ADR, портирование, фу�
    OUT→IN через Windows HID API (`tools/host/hid_smoke.py`) — 0 ошибок.
    Также hardware smoke на CH32V307 (`tests/hardware/wch32v307/hid`,
    `1209:0004`, Raspberry Pi): `hidraw`, feature GET/SET (9-байтный буфер с
-   report ID 0) и эхо OUT→IN. На ESP32-S3 и STM32F4 те же проверки
+   report ID 0) и эхо OUT→IN. На ESP32-S3, STM32F4 и STM32F1 те же проверки
    `hidraw` также пройдены на Raspberry Pi. Описание — в
    [docs/functions/hid.md](functions/hid.md).
 
@@ -802,11 +802,12 @@ docs/               архитектура, ADR, портирование, фу�
    колбэки `read/write/ready/flush` без 512-байтного буфера в функции.
    Host-тесты `nyausb.msc` (4 сценария). Hardware smoke на CH32V307
    (`tests/hardware/wch32v307/msc`, `1209:0005`), ESP32-S3
-   (`tests/hardware/esp32s3/msc`, `1209:0005`) и STM32F4
-   (`tests/hardware/stm32f4/msc`, `1209:0005`), Raspberry Pi:
+   (`tests/hardware/esp32s3/msc`, `1209:0005`), STM32F4
+   (`tests/hardware/stm32f4/msc`, `1209:0005`) и STM32F1
+   (`tests/hardware/stm32f1/msc`, `1209:0005`), Raspberry Pi:
    `usb-storage`, `/dev/sda`, RAM-диск 16×512 — чтение/запись секторов
-   (STM32F4 MSC — с `HAL_Delay(1)` в главном цикле). Описание — в
-   [docs/functions/msc.md](functions/msc.md).
+   (STM32F4 MSC — с `HAL_Delay(1)` в главном цикле; STM32F1 — без задержки).
+   Описание — в [docs/functions/msc.md](functions/msc.md).
 
    **MIDI (выполнено, host-тесты + hardware):** `src/functions/midi/midi.c`,
    `include/nyausb/midi.h`. USB MIDI 1.0 (class 0x01, subclass 0x03):
@@ -814,8 +815,9 @@ docs/               архитектура, ADR, портирование, фу�
    descriptors, обмен 4-байтными USB-MIDI event packets, host-тесты
    `nyausb.midi` (2 сценария). Hardware smoke на CH32V307
    (`tests/hardware/wch32v307/midi`, `1209:0006`), ESP32-S3
-   (`tests/hardware/esp32s3/midi`, `1209:0006`) и STM32F4
-   (`tests/hardware/stm32f4/midi`, `1209:0006`), Raspberry Pi:
+   (`tests/hardware/esp32s3/midi`, `1209:0006`), STM32F4
+   (`tests/hardware/stm32f4/midi`, `1209:0006`) и STM32F1
+   (`tests/hardware/stm32f1/midi`, `1209:0006`), Raspberry Pi:
    `snd-usb-audio`, `amidi`, эхо MIDI-событий; на ESP32-S3 также проверено
    через Windows `winmm`. Описание — в
    [docs/functions/midi.md](functions/midi.md).
@@ -832,8 +834,9 @@ docs/               архитектура, ADR, портирование, фу�
    delay) предоставляет приложение через колбэки. Host-тесты `nyausb.avrisp`
    (4 сценария). Hardware smoke на CH32V307
    (`tests/hardware/wch32v307/avrisp`, `1209:0007`), ESP32-S3
-   (`tests/hardware/esp32s3/avrisp`, `1209:0007`) и STM32F4
-   (`tests/hardware/stm32f4/avrisp`, `1209:0007`), Raspberry Pi: `pyusb`
+   (`tests/hardware/esp32s3/avrisp`, `1209:0007`), STM32F4
+   (`tests/hardware/stm32f4/avrisp`, `1209:0007`) и STM32F1
+   (`tests/hardware/stm32f1/avrisp`, `1209:0007`), Raspberry Pi: `pyusb`
    V2-тест с встроенным эмулятором AVR-таргета (flash/EEPROM, signature
    `1E 95 0F`, erase, ZLP, SPI_MULTI). Описание — в
    [docs/functions/avrisp.md](functions/avrisp.md).
@@ -957,10 +960,14 @@ docs/               архитектура, ADR, портирование, фу�
    секции PRIMASK). FIFO/PMA и EP0 стадии обрабатываются в task-контексте,
    ISR только снимает CTR/RESET/SOF/SUSP/WKUP и выставляет события.
    Прошивки `tests/hardware/stm32f1/{conformance,cdc_acm}`; проверено на
-   STM32F103C8/CB (Blue Pill): conformance 9/9, CDC-эхо 4/4. Особенность
-   платы: аппаратный pull-up на D+ требует физического переподключения
-   USB после смены прошивки (программный disconnect на PA12 не сбрасывает
-   кэш Windows).
+   STM32F103C8/CB (Blue Pill): conformance 9/9, CDC-эхо 4/4. На STM32F103C8/CB
+   также проверены smoke-прошивки `tests/hardware/stm32f1/{hid,msc,midi,avrisp}`
+   (`1209:0004`..`1209:0007`) на Raspberry Pi: HID (`hidraw`), MSC
+   (`usb-storage`, RAM-диск 16×512), MIDI (`amidi`), AVRISP (`pyusb`). Особенность
+   платы: аппаратный pull-up на D+ не даёт хосту увидеть disconnect после смены
+   прошивки (программный disconnect на PA12 не сбрасывает кэш Windows); на Linux
+   перечисление обновляется сбросом порта `USBDEVFS_RESET` — ядро видит `device
+   firmware changed` и заново читает дескрипторы.
 8. **Бэкенд WCH32V307 (WCH USBFS) (реализован; 9/9, CDC 4/4).**
    Контроллерный слой `port/controller/wch_usbfs/` (raw-регистры USBFSD,
    EP0 control 64, EP1..EP7 bulk/interrupt, буферы в SRAM через `UEPn_DMA`,

@@ -173,7 +173,11 @@ Hardware smoke:
 - `tests/hardware/stm32f4/avrisp` (`1209:0007`, product `nyausb AVRISP`,
   serial `STM32F4-AVRISP`): тот же V2-эмулятор на CMake + STM32F4 HAL
   (DWC2, OTG FS), bulk OUT `0x01` / IN `0x81`; сборка: text 21376, data 28,
-  bss 30056.
+  bss 30056;
+- `tests/hardware/stm32f1/avrisp` (`1209:0007`, product `nyausb AVRISP`,
+  serial `STM32F1-AVRISP`): тот же V2-эмулятор на CMake + STM32F1 CMSIS
+  (USB FS device, PMA/BTABLE), bulk OUT `0x01` / IN `0x82`; сборка: text
+  17896, data 16, bss 7652.
 
 Прошивка не требует реального AVR-чипа: колбэки ISP подключены к встроенному
 эмулятору `isp_sim_t` (flash 2048 Б, EEPROM 256 Б, сигнатура `1E 95 0F`,
@@ -182,10 +186,10 @@ build 4/5, hw 3, sw 1.2, vtarget 50, sck 6, reset polarity 1, discharge
 delay 7, poll limit 8.
 
 Проверено на Raspberry Pi (Raspberry Pi OS, kernel 6.18, aarch64) для всех
-трёх плат (CH32V307, ESP32-S3, STM32F4) через `pyusb` (запуск с `sudo` и
-`PYTHONPATH` на user-site). Перед тестом выполняется `dev.reset()`; `pyusb`
-находит bulk OUT `0x01`, bulk IN `0x82` (CH32V307) или `0x81`
-(ESP32-S3, STM32F4). Пройдены:
+четырёх плат (CH32V307, ESP32-S3, STM32F4, STM32F1) через `pyusb` (запуск с
+`sudo` и `PYTHONPATH` на user-site). Перед тестом выполняется `dev.reset()`;
+`pyusb` находит bulk OUT `0x01`, bulk IN `0x82` (CH32V307, STM32F1) или
+`0x81` (ESP32-S3, STM32F4). Пройдены:
 
 - `CMD_SIGN_ON` → `01 00 0A "AVRISP_MK2"`;
 - `GET_PARAMETER`: vtarget `32` (50), build low/high `04`/`05`, hw version

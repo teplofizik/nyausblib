@@ -85,11 +85,14 @@ nyausb_init(&dev, backend, &cfg, functions, 1);
     Сборка: RAM 15440 Б, flash 228149 Б;
   - `tests/hardware/stm32f4/midi` (`1209:0006`, product `nyausb MIDI`,
     serial `STM32F4-MIDI`) — тот же loopback на CMake + STM32F4 HAL (DWC2,
-    OTG FS). Сборка: text 18000, data 28, bss 27320.
+    OTG FS). Сборка: text 18000, data 28, bss 27320;
+  - `tests/hardware/stm32f1/midi` (`1209:0006`, product `nyausb MIDI`,
+    serial `STM32F1-MIDI`) — тот же loopback на CMake + STM32F1 CMSIS (USB FS
+    device, PMA/BTABLE). Сборка: text 14508, data 16, bss 4908.
 
 Проверено на Raspberry Pi (Raspberry Pi OS, kernel 6.18, aarch64) для всех
-трёх плат (CH32V307, ESP32-S3, STM32F4): Linux `snd-usb-audio` создаёт
-`/dev/snd/midiC2D0`; `amidi -l` показывает
+четырёх плат (CH32V307, ESP32-S3, STM32F4, STM32F1): Linux `snd-usb-audio`
+создаёт `/dev/snd/midiC2D0`; `amidi -l` показывает
 `IO hw:2,0,0 nyausb MIDI MIDI 1`; dmesg отмечает fallback на MIDI 1.0.
 `amidi -p hw:2,0,0 -S "90 3C 7F"` возвращает через `amidi -d` событие
 `90 3C 7F`; несколько событий (`80 3C 00` и `B0 01 40`) возвращаются как

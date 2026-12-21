@@ -107,11 +107,15 @@ bulk OUT до конца команды. SCSI-подмножество: `TEST UN
     после перечисления отдаёт только первый 64-байтный пакет и зависает до
     USB reset (после reset повторное чтение проходит). Попытка перенести
     запись TX FIFO до `EPENA` в общем DWC2-бэкенде сломала IN-обмен и была
-    отменена.
+    отменена;
+  - `tests/hardware/stm32f1/msc` (`1209:0005`, product `nyausb MSC`, serial
+    `STM32F1-MSC`) — тот же RAM-диск/SCSI на CMake + STM32F1 CMSIS (USB FS
+    device, PMA/BTABLE); сборка: text 17212, data 16, bss 13116. Плотный
+    цикл `nyausb_task()` работает без задержки.
 
 Проверено на Raspberry Pi (Raspberry Pi OS, kernel 6.18, aarch64) для всех
-трёх плат (CH32V307, ESP32-S3, STM32F4): Linux `usb-storage` создаёт
-`/dev/sda`; `lsblk` показывает
+четырёх плат (CH32V307, ESP32-S3, STM32F4, STM32F1): Linux `usb-storage`
+создаёт `/dev/sda`; `lsblk` показывает
 `sda 8K nyausb RAMDisk 16x512 usb`; dmesg — `16 512-byte logical blocks`.
 Начальный паттерн совпал в секторах 0/1/7/15; запись паттерна
 `(0x5A + i * 7) & 0xFF` в сектора 2 и 15 с `O_SYNC` + `fsync` +
