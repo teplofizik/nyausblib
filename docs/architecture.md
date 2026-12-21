@@ -874,7 +874,23 @@ docs/               архитектура, ADR, портирование, фу�
    ping шлюза/8.8.8.8, DNS, HTTPS, загрузка 1 МБ ~496 КБ/с. В WCH USBFS
    backend добавлена поддержка whole-transfer IN (несколько пакетов
    max_packet на трансфер + ZLP), без чего NTB16 > 64 байт не отправлялись.
-   CDC-ECM — следующий шаг (на Windows штатно не поддерживается).
+
+   **CDC-ECM (выполнено, host-тесты + hardware на Raspberry Pi):**
+   `src/functions/ecm/ecm.c`, `include/nyausb/ecm.h`. IAD `02/06/00`,
+   Communication interface `02/06/00` (Header `0x0110`, Union, Ethernet
+   Networking 13 байт), interrupt IN 16 байт/32 мс, Data interface
+   `0x0A/00/00` с alt 0 (без эндпоинтов) и alt 1 (bulk IN/OUT 64).
+   `SET_ETHERNET_PACKET_FILTER (0x43)`, уведомления
+   `CONNECTION_SPEED_CHANGE` + `NETWORK_CONNECTION` при alt 1 и по
+   `nyausb_ecm_set_link()`, один Ethernet-кадр (14..1514) на bulk-трансфер
+   с ZLP при кратности 64. Host-тесты `nyausb.ecm`. Hardware:
+   `tests/hardware/wch32v307/ecm` (`1209:000E`, `bcdDevice=0x0100`,
+   CH32V307 + встроенный 10BASE-T PHY) — проверено на Raspberry Pi
+   (Raspberry Pi OS, kernel 6.18, `cdc_ether`): `usb0` MAC
+   `02:12:09:00:0b:06`, DHCP `192.168.1.224/24`, ping шлюза/8.8.8.8, DNS,
+   HTTPS, загрузка 1 МБ ~234 КБ/с. В Windows 10/11 штатного драйвера ECM
+   нет; проверка через VMware-проброс на этом ПК упёрлась в сторонний INF
+   `oem288.inf` (CP2102N), перехватывающий `USB\VID_0E0F&PID_0001`.
 3. **Conformance-набор бэкенда (выполнено для виртуального хоста).**
    `tests/conformance/conformance_device.c` + `tests/host/test_conformance.c`:
    протокол проверки контроллера/бэкенда, не зависящий от HID/CDC/MSC.

@@ -23,5 +23,6 @@
 #include "nyausb/audio.h"
 #include "nyausb/rndis.h"
 #include "nyausb/ncm.h"
+#include "nyausb/ecm.h"
 
 #endif /* NYAUSB_H */

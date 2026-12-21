@@ -108,4 +108,10 @@
 #define NYAUSB_NCM_NOTIFY_SIZE 16u
 #define NYAUSB_NCM_MAX_DATAGRAMS 15u
 
+/* CDC-ECM function buffers. */
+#ifndef NYAUSB_ECM_FRAME_MAX
+#define NYAUSB_ECM_FRAME_MAX 1514
+#endif
+#define NYAUSB_ECM_NOTIFY_SIZE 16u
+
 #endif /* NYAUSB_CONFIG_H */
