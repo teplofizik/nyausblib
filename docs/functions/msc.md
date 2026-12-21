@@ -1,0 +1,106 @@
+# MSC
+
+Функция `nyausb::msc` реализует USB Mass Storage Class (Bulk-Only Transport)
+на одном интерфейсе с bulk IN/OUT. Исходник: `src/functions/msc/msc.c`,
+публичный API — `include/nyausb/msc.h`.
+
+Функция переносимая: использует только API ядра и не зависит от контроллера
+или платформы. Блочное устройство предоставляет приложение через колбэки;
+функция не содержит 512-байтного промежуточного буфера и разбивает
+bulk-пакеты (до 64 байт) на запросы чтения/записи диапазонов внутри
+логического блока.
+
+## Интерфейс и эндпоинты
+
+| Элемент | Значение |
+|---|---|
+| Interface | class `0x08` (Mass Storage), subclass `0x06` (SCSI transparent), protocol `0x50` (Bulk-Only Transport) |
+| Bulk OUT | 64 байта (CBW и данные исходящих команд) |
+| Bulk IN | 64 байта (данные и CSW) |
+
+CBW — 31 байт, CSW — 13 байт. Поддерживаются `GET_MAX_LUN` (`0xFE`) и
+`BULK_ONLY_MASS_STORAGE_RESET` (`0xFF`).
+
+## Конфигурация
+
+```c
+typedef struct nyausb_msc_blockdev {
+    void *user;
+    uint32_t block_count; /* число логических блоков, >= 1 */
+    uint16_t block_size;  /* байт в блоке, 1..4096 */
+    bool (*ready)(void *user);
+    bool (*read)(void *user, uint32_t lba, uint16_t offset, void *buf,
+                 uint16_t len);
+    bool (*write)(void *user, uint32_t lba, uint16_t offset,
+                  const void *buf, uint16_t len);
+    void (*flush)(void *user);
+} nyausb_msc_blockdev_t;
+
+typedef struct nyausb_msc_config {
+    nyausb_msc_blockdev_t dev;
+    nyausb_rom_t vendor;   /* INQUIRY, до 8 символов */
+    nyausb_rom_t product;  /* INQUIRY, до 16 символов */
+    nyausb_rom_t revision; /* INQUIRY, до 4 символов */
+    nyausb_rom_t interface_string; /* необязательная строка интерфейса */
+} nyausb_msc_config_t;
+```
+
+`read` обязателен. Если `write == NULL`, носитель только для чтения:
+`WRITE(10)` завершается ошибкой с sense `DATA PROTECT`. `ready` и `flush`
+необязательны. Строки INQUIRY дополняются пробелами/обрезаются до
+указанной длины.
+
+Инициализация:
+
+```c
+static nyausb_msc_t msc;
+...
+memset(&mc, 0, sizeof(mc));
+mc.dev.block_count = 16;
+mc.dev.block_size = 512;
+mc.dev.read = disk_read;
+mc.dev.write = disk_write;
+mc.vendor = rom_str("nyausb");
+mc.product = rom_str("RAMDisk 16x512");
+mc.revision = rom_str("1.0");
+nyausb_msc_init(&msc, NULL, &mc);
+nyausb_function_t *functions[] = { &msc.function };
+nyausb_init(&dev, backend, &cfg, functions, 1);
+```
+
+## API
+
+| Функция | Назначение |
+|---|---|
+| `nyausb_msc_init(msc, user, config)` | Инициализация функции до `nyausb_init()` |
+| `nyausb_msc_is_configured(msc)` | true между `configured(true)` и `configured(false)`/reset |
+
+## Протокол и SCSI
+
+Функция обслуживает BOT-состояния CBW → Data (IN/OUT) → CSW, проверяет
+подпись/CBW-теги, разбивает данные на 64-байтные пакеты, обрабатывает
+короткие передачи/ZLP и остаток (`residue`), при ошибках вычитывает
+bulk OUT до конца команды. SCSI-подмножество: `TEST UNIT READY`,
+`REQUEST SENSE`, `INQUIRY`, `READ CAPACITY(10)`, `READ FORMAT CAPACITIES`,
+`READ(10)`, `WRITE(10)`, `MODE SENSE(6/10)`, `START STOP UNIT`,
+`PREVENT/ALLOW`, `VERIFY(10)`, `SYNCHRONIZE CACHE(10)`, `REPORT LUNS`.
+Неподдерживаемые команды завершаются `CHECK CONDITION` с `INVALID COMMAND`.
+
+## Проверка
+
+- Host-тесты: `tests/host/test_msc.c`, CTest-имя `nyausb.msc` (4 сценария:
+  дескрипторы и class-запросы, INQUIRY/READ CAPACITY/MODE SENSE, READ/WRITE,
+  write-protect и некорректные CBW).
+- Hardware smoke: `tests/hardware/wch32v307/msc` (`1209:0005`, product
+  `nyausb MSC`, serial `WCH32V307-MSC`) — BOT/MSC с RAM-диском
+  `s_disk[16][512]` (16 логических блоков по 512 байт), начальный
+  детерминированный паттерн `(lba * 37 + i) & 0xFF`, INQUIRY
+  `nyausb`/`RAMDisk 16x512`/`1.0`, строка интерфейса `MSC`. Сборка: text
+  16408, data 0, bss 12224.
+
+Проверено на Raspberry Pi (Raspberry Pi OS, kernel 6.18, aarch64):
+Linux `usb-storage` создаёт `/dev/sda`; `lsblk` показывает
+`sda 8K nyausb RAMDisk 16x512 usb`; dmesg — `16 512-byte logical blocks`.
+Начальный паттерн совпал в секторах 0/1/7/15; запись паттерна
+`(0x5A + i * 7) & 0xFF` в сектора 2 и 15 с `O_SYNC` + `fsync` +
+`blockdev --flushbufs` и последующее чтение также совпали — `MSC TEST PASS`.

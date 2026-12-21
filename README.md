@@ -15,15 +15,23 @@
 - функция CDC-ACM (`nyausb::cdc_acm`);
 - функция HID (`nyausb::hid`): generic/boot HID с interrupt IN/OUT,
   report descriptor из ROM, class-запросы, `GET_REPORT`/`SET_REPORT`;
-  host-тесты `nyausb.hid` и hardware smoke на ESP32-S3 (`1209:0004`);
+  host-тесты `nyausb.hid`; hardware smoke на ESP32-S3 (`1209:0004`) и
+  CH32V307 (`tests/hardware/wch32v307/hid`, `1209:0004`, Raspberry Pi:
+  `hidraw`, feature GET/SET и эхо OUT→IN);
 - функция MSC (`nyausb::msc`): Bulk-Only Transport + SCSI-подмножество для
   блочного устройства (INQUIRY, READ/WRITE(10), READ CAPACITY, REQUEST SENSE,
-  MODE SENSE, TEST UNIT READY и др.), host-тесты `nyausb.msc`;
+  MODE SENSE, TEST UNIT READY и др.), host-тесты `nyausb.msc`; hardware
+  smoke на CH32V307 (`tests/hardware/wch32v307/msc`, `1209:0005`,
+  Raspberry Pi: `usb-storage`, RAM-диск 16×512, чтение/запись секторов);
 - функция MIDI (`nyausb::midi`): USB MIDI 1.0 bulk IN/OUT, USB-MIDI event
-  packets, host-тесты `nyausb.midi`;
+  packets, host-тесты `nyausb.midi`; hardware smoke на CH32V307
+  (`tests/hardware/wch32v307/midi`, `1209:0006`, Raspberry Pi:
+  `snd-usb-audio`, `amidi`, эхо событий);
 - функция AVRISP mkII (`nyausb::avrisp`): V2 protocol поверх bulk IN/OUT
   (sign-on, параметры, программирование/чтение flash и EEPROM, fuse/lock,
   signature/osccal, chip erase, SPI multi), host-тесты `nyausb.avrisp`;
+  hardware smoke на CH32V307 (`tests/hardware/wch32v307/avrisp`, `1209:0007`,
+  Raspberry Pi: `pyusb` V2-тест с эмулятором AVR-таргета);
 - функция Audio UAC1 (`nyausb::audio`): AudioControl + AudioStreaming
   интерфейсы, ISO OUT playback и ISO IN capture (PCM 16 бит, 44.1/48 кГц),
   sampling frequency, mute/volume, host-тесты `nyausb.audio`;
@@ -85,6 +93,8 @@
 - [Руководство по портированию и conformance-набор](docs/porting.md)
 - [CDC-ACM](docs/functions/cdc_acm.md)
 - [HID](docs/functions/hid.md)
+- [MSC](docs/functions/msc.md)
+- [MIDI](docs/functions/midi.md)
 - [AVRISP mkII](docs/functions/avrisp.md)
 - [Audio UAC1](docs/functions/audio.md)
 - [RNDIS](docs/functions/rndis.md)
@@ -310,6 +320,19 @@ RNDIS-донгл (`tests/hardware/wch32v307/rndis`, `1209:000C`, встроен�
 (`tests/hardware/wch32v307/ecm`, `1209:000E`, проверен на Raspberry Pi) —
 в [docs/functions/ecm.md](docs/functions/ecm.md).
 
+Донглы новых функций собираются по той же схеме CMake + WCH SDK и проверены
+на Raspberry Pi: HID (`tests/hardware/wch32v307/hid`, `1209:0004`,
+`WCH32V307-HID`) — `hidraw`, feature GET/SET и эхо OUT→IN; MSC
+(`tests/hardware/wch32v307/msc`, `1209:0005`, `WCH32V307-MSC`) —
+`usb-storage`, RAM-диск 16×512; MIDI (`tests/hardware/wch32v307/midi`,
+`1209:0006`, `WCH32V307-MIDI`) — `snd-usb-audio`, `amidi`, эхо событий;
+AVRISP (`tests/hardware/wch32v307/avrisp`, `1209:0007`,
+`WCH32V307-AVRISP`) — `pyusb` V2-тест с эмулятором AVR-таргета. Подробности —
+в [docs/functions/hid.md](docs/functions/hid.md),
+[docs/functions/msc.md](docs/functions/msc.md),
+[docs/functions/midi.md](docs/functions/midi.md),
+[docs/functions/avrisp.md](docs/functions/avrisp.md).
+
 ### AVR (ATmega32U4, Arduino Pro Micro 16 МГц)
 
 Сборка без Arduino core (его USB ISR конфликтуют с бэкендом), CMake +
@@ -374,10 +397,13 @@ examples/            примеры приложений и плат
 
 ## Ближайшие шаги
 
-1. Пакетная hardware-проверка HID, MSC, MIDI и AVRISP на всех платах.
-   (RNDIS, CDC-NCM и CDC-ECM проверены: ESP32-S3 — Wi-Fi STA + NAPT,
-   DHCP/ICMP/DNS/HTTP; CH32V307 — встроенный 10M Ethernet PHY; NCM — UsbNcm
-   Host Device, DHCP от LAN, 1 МБ ~496 КБ/с; ECM — Raspberry Pi OS
-   `cdc_ether`, DHCP, ping/DNS/HTTPS, 1 МБ ~234 КБ/с.)
+1. Пакетная hardware-проверка HID, MSC, MIDI и AVRISP на остальных платах
+   (ESP32-S3, STM32F4/F1, AVR): на CH32V307 все четыре проверены на
+   Raspberry Pi — HID (`hidraw`), MSC (`usb-storage`, RAM-диск), MIDI
+   (`amidi`), AVRISP (`pyusb`, эмулятор AVR-таргета). (RNDIS, CDC-NCM и
+   CDC-ECM проверены: ESP32-S3 — Wi-Fi STA + NAPT, DHCP/ICMP/DNS/HTTP;
+   CH32V307 — встроенный 10M Ethernet PHY; NCM — UsbNcm Host Device, DHCP
+   от LAN, 1 МБ ~496 КБ/с; ECM — Raspberry Pi OS `cdc_ether`, DHCP,
+   ping/DNS/HTTPS, 1 МБ ~234 КБ/с.)
 2. Расширение матрицы плат и контроллеров (ESP32-S2/C3/C6, STM32F303/F401/F407,
    STM32WB55, AT32F403A, CY7C68013A, GR-SAKURA и др.).

@@ -158,3 +158,24 @@ nyausb_set_connected(&dev, true);
 - Дополнительно HID прошёл на ESP32-S3 после исправления standard
   `GET_DESCRIPTOR` (`0x81`): Windows HID-драйвер успешно запускает устройство
   (`USB\VID_1209&PID_0004`, HIDClass, `CM_PROB_NONE`).
+
+### Hardware smoke на CH32V307 (Raspberry Pi)
+
+`tests/hardware/wch32v307/hid` (`1209:0004`, product `nyausb HID`, serial
+`WCH32V307-HID`) — vendor-defined HID с 8-байтными Input/Output/Feature
+отчётами без Report ID: Output-отчёт, принятый на interrupt OUT, ставится
+в очередь и отправляется обратно как Input; Feature-отчёт хранится в
+памяти и отдаётся/обновляется через `GET_REPORT`/`SET_REPORT`
+(`report_type = Feature`). Начальный Feature — `10 11 12 13 14 15 16 17`.
+Сборка: text 14636, data 28, bss 4060.
+
+Проверено на Raspberry Pi (Raspberry Pi OS, kernel 6.18, aarch64):
+Linux `hid-generic` создаёт `/dev/hidraw0` (`HID_NAME=nyausb nyausb HID`,
+`HID_UNIQ=WCH32V307-HID`). Python-тест через `/dev/hidraw0`:
+
+- `HIDIOCGFEATURE`/`HIDIOCSFEATURE` с 9-байтным буфером (report ID `0` +
+  8 байт данных; для unnumbered отчёта Linux hidraw требует префикс ID):
+  начальный GET — `00 10 11 12 13 14 15 16 17`; SET
+  `00 A0 A1 A2 A3 A4 A5 A6 A7` → GET возвращает те же байты;
+- `write()` Output-отчёта `01 02 03 04 05 06 07 08` → `read()` Input-отчёта
+  возвращает `01 02 03 04 05 06 07 08` — `HID TEST PASS`.

@@ -787,35 +787,46 @@ docs/               архитектура, ADR, портирование, фу�
    Host-тесты `nyausb.hid` (8 сценариев), hardware smoke на ESP32-S3
    (`tests/hardware/esp32s3/hid`, `1209:0004`): feature GET/SET и эхо
    OUT→IN через Windows HID API (`tools/host/hid_smoke.py`) — 0 ошибок.
-   Описание — в [docs/functions/hid.md](functions/hid.md).
+   Также hardware smoke на CH32V307 (`tests/hardware/wch32v307/hid`,
+   `1209:0004`, Raspberry Pi): `hidraw`, feature GET/SET (9-байтный буфер с
+   report ID 0) и эхо OUT→IN. Описание — в
+   [docs/functions/hid.md](functions/hid.md).
 
-   **MSC (выполнено, host-тесты):** `src/functions/msc/msc.c`,
+   **MSC (выполнено, host-тесты + hardware):** `src/functions/msc/msc.c`,
    `include/nyausb/msc.h`. BOT CBW/Data/CSW, bulk IN/OUT, SCSI-подмножество
    (TEST UNIT READY, REQUEST SENSE, INQUIRY, READ CAPACITY, READ/WRITE(10),
    MODE SENSE, VERIFY, SYNCHRONIZE CACHE, REPORT LUNS и др.), разбиение
    трансферов на 64-байтные пакеты, ZLP/residue, drain OUT при ошибках,
    GET_MAX_LUN/BULK_ONLY_MASS_STORAGE_RESET. Блочное устройство — через
    колбэки `read/write/ready/flush` без 512-байтного буфера в функции.
-   Host-тесты `nyausb.msc` (4 сценария). Hardware smoke — отложен до
-   пакетной проверки протоколов на остальных платах.
+   Host-тесты `nyausb.msc` (4 сценария). Hardware smoke на CH32V307
+   (`tests/hardware/wch32v307/msc`, `1209:0005`, Raspberry Pi):
+   `usb-storage`, `/dev/sda`, RAM-диск 16×512 — чтение/запись секторов.
+   Описание — в [docs/functions/msc.md](functions/msc.md).
 
-   **MIDI (выполнено, host-тесты):** `src/functions/midi/midi.c`,
+   **MIDI (выполнено, host-тесты + hardware):** `src/functions/midi/midi.c`,
    `include/nyausb/midi.h`. USB MIDI 1.0 (class 0x01, subclass 0x03):
    MS header, embedded MIDI IN/OUT jacks, bulk IN/OUT 64, CS endpoint
    descriptors, обмен 4-байтными USB-MIDI event packets, host-тесты
-   `nyausb.midi` (2 сценария). Hardware smoke — в пакетной проверке.
+   `nyausb.midi` (2 сценария). Hardware smoke на CH32V307
+   (`tests/hardware/wch32v307/midi`, `1209:0006`, Raspberry Pi):
+   `snd-usb-audio`, `amidi`, эхо MIDI-событий. Описание — в
+   [docs/functions/midi.md](functions/midi.md).
 
-   **AVRISP mkII (выполнено, host-тесты):** `src/functions/avrisp/avrisp.c`,
-   `include/nyausb/avrisp.h`. Vendor-интерфейс (class 0xFF) + bulk IN/OUT 64,
-   V2 protocol: SIGN_ON, SET/GET_PARAMETER, LOAD_ADDRESS, RESET_PROTECTION,
-   ENTER/LEAVE_PROGMODE_ISP, CHIP_ERASE_ISP, PROGRAM/READ_FLASH/EEPROM_ISP,
-   PROGRAM/READ_FUSE/LOCK_ISP, READ_SIGNATURE/OSCCAL_ISP, SPI_MULTI.
-   Длинные команды (до 266 байт) собираются из нескольких bulk-пакетов,
-   ответы (до 259 байт) дробятся на 64-байтные пакеты с терминальным ZLP;
-   ZLP после полноразмерных команд обрабатывается. Низкоуровневый ISP
-   (SPI byte exchange, RESET, SCK, enable, delay) предоставляет приложение
-   через колбэки. Host-тесты `nyausb.avrisp` (4 сценария). Hardware smoke —
-   в пакетной проверке.
+   **AVRISP mkII (выполнено, host-тесты + hardware):**
+   `src/functions/avrisp/avrisp.c`, `include/nyausb/avrisp.h`.
+   Vendor-интерфейс (class 0xFF) + bulk IN/OUT 64, V2 protocol: SIGN_ON,
+   SET/GET_PARAMETER, LOAD_ADDRESS, RESET_PROTECTION, ENTER/LEAVE_PROGMODE_ISP,
+   CHIP_ERASE_ISP, PROGRAM/READ_FLASH/EEPROM_ISP, PROGRAM/READ_FUSE/LOCK_ISP,
+   READ_SIGNATURE/OSCCAL_ISP, SPI_MULTI. Длинные команды (до 266 байт)
+   собираются из нескольких bulk-пакетов, ответы (до 259 байт) дробятся на
+   64-байтные пакеты с терминальным ZLP; ZLP после полноразмерных команд
+   обрабатывается. Низкоуровневый ISP (SPI byte exchange, RESET, SCK, enable,
+   delay) предоставляет приложение через колбэки. Host-тесты `nyausb.avrisp`
+   (4 сценария). Hardware smoke на CH32V307 (`tests/hardware/wch32v307/avrisp`,
+   `1209:0007`, Raspberry Pi): `pyusb` V2-тест с встроенным эмулятором
+   AVR-таргета (flash/EEPROM, signature `1E 95 0F`, erase, ZLP, SPI_MULTI).
+   Описание — в [docs/functions/avrisp.md](functions/avrisp.md).
 
    **Audio UAC1 (выполнено, host-тесты + hardware):** `src/functions/audio/audio.c`,
    `include/nyausb/audio.h`. AudioControl interface (header, Input/Output

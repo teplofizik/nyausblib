@@ -162,7 +162,43 @@ static void app_init(void)
 
 ## Аппаратная проверка
 
-Hardware smoke AVRISP (как и MIDI/MSC) отложен до пакетного прогона на всех
-платах. Для реального таргета приложению нужно реализовать `transfer` поверх
+Hardware smoke: `tests/hardware/wch32v307/avrisp` (`1209:0007`, product
+`nyausb AVRISP`, serial `WCH32V307-AVRISP`, интерфейс vendor-specific
+`0xFF`, bulk OUT/IN по 64 байта). Прошивка не требует реального AVR-чипа:
+колбэки ISP подключены к встроенному эмулятору `isp_sim_t` (flash 2048 Б,
+EEPROM 256 Б, сигнатура `1E 95 0F`, chip erase, page commit, busy polling,
+`LOAD EXTENDED ADDRESS`). Параметры: build 4/5, hw 3, sw 1.2, vtarget 50,
+sck 6, reset polarity 1, discharge delay 7, poll limit 8. Сборка: text 16804,
+data 0, bss 6760.
+
+Проверено на Raspberry Pi (Raspberry Pi OS, kernel 6.18, aarch64) через
+`pyusb` (запуск с `sudo` и `PYTHONPATH` на user-site). Перед тестом
+выполняется `dev.reset()`; `pyusb` находит bulk OUT `0x01` и bulk IN `0x82`.
+Пройдены:
+
+- `CMD_SIGN_ON` → `01 00 0A "AVRISP_MK2"`;
+- `GET_PARAMETER`: vtarget `32` (50), build low/high `04`/`05`, hw version
+  `03`, sw major/minor `01`/`02`, reset polarity `01`, sck `06`;
+  `SET/GET_PARAMETER sck` (`03`/`06` переключаются); неизвестный параметр и
+  запись read-only vtarget → `ST_CMD_FAILED` (`C0`); неизвестная 1-байтная
+  команда → `ST_CMD_UNKNOWN` (`C9`);
+- `RESET_PROTECTION`, `LOAD_ADDRESS`, `ENTER_PROGMODE_ISP`,
+  `LEAVE_PROGMODE_ISP`;
+- `PROGRAM_FLASH_ISP`/`READ_FLASH_ISP` 8 Б, `PROGRAM_EEPROM_ISP`/
+  `READ_EEPROM_ISP` 3 Б, `READ_SIGNATURE_ISP` (`1E`, `95`, `0F`),
+  `READ_OSCCAL_ISP`, `SPI_MULTI`, `READ_FUSE_ISP` с неверным `RetByte` →
+  `ST_ILLEGAL_PARAM` (`CA`);
+- чтение 256 Б — ответ 259 Б, собранный из нескольких bulk-пакетов;
+  чтение 61 Б — ответ ровно 64 Б + терминальный ZLP, после чего следующий
+  `SIGN_ON` подтверждает сохранение синхронизации;
+- запись 54 Б (команда ровно 64 Б) и 60 Б (команда 70 Б, OUT-пакеты 64+6) с
+  обратным чтением;
+- `CHIP_ERASE_ISP` с busy polling и fixed delay, `PROGRAM_FUSE_ISP`,
+  `PROGRAM_LOCK_ISP`, `READ_FUSE_ISP`;
+- неизвестная команда ровно 64 Б: ответ `77 C9` приходит только после ZLP
+  (`pyusb` сам ZLP не отправляет, нужен явный zero-length `write`);
+- финальный `SIGN_ON` — `AVRISP TEST PASS`.
+
+Для реального таргета приложению нужно реализовать `transfer` поверх
 аппаратного или программного SPI и корректно управлять RESET/SCK; на STM32/
 ESP32/WCH это обычно GPIO + SPI, на AVR — USART в SPI-режиме или bit-bang.
