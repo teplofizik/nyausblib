@@ -54,6 +54,11 @@ typedef struct nyausb_wch_usbfs_ep_slot {
     uint16_t xfer_len;
     uint16_t actual;
     uint8_t *out_buf;
+    /* Whole-transfer IN state (multi-packet transfers). */
+    const uint8_t *in_buf;
+    uint16_t in_len;
+    uint16_t in_off;
+    uint16_t in_chunk;
 } nyausb_wch_usbfs_ep_slot_t;
 
 typedef struct nyausb_wch_usbfs {

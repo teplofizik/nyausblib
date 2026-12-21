@@ -1,5 +1,7 @@
-# PlatformIO / ESP-IDF build artifacts
+# PlatformIO / ESP-IDF / CMake build artifacts
 .pio/
+build/
+build-*/
 sdkconfig
 sdkconfig.old
 sdkconfig.esp32s3

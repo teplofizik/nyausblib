@@ -87,3 +87,9 @@ target_link_libraries(nyausb_rndis_tests PRIVATE nyausb::test_support nyausb::rn
 set_target_properties(nyausb_rndis_tests PROPERTIES C_EXTENSIONS OFF)
 nyausb_enable_warnings(nyausb_rndis_tests)
 add_test(NAME nyausb.rndis COMMAND nyausb_rndis_tests)
+
+add_executable(nyausb_ncm_tests test_ncm.c)
+target_link_libraries(nyausb_ncm_tests PRIVATE nyausb::test_support nyausb::ncm nyausb::core)
+set_target_properties(nyausb_ncm_tests PROPERTIES C_EXTENSIONS OFF)
+nyausb_enable_warnings(nyausb_ncm_tests)
+add_test(NAME nyausb.ncm COMMAND nyausb_ncm_tests)

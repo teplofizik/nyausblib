@@ -852,7 +852,29 @@ docs/               архитектура, ADR, портирование, фу�
    promiscuous, переключение PN polarity `PHY_MDIX` при CRC-ошибках),
    кадры RNDIS ↔ Ethernet без IP-стека; Windows получает адрес по DHCP от
    LAN-роутера (`192.168.1.222`), проверен стабильный трафик ~1.45 ГБ
-   (`rx_drop=0`). CDC-ECM — следующий шаг.
+   (`rx_drop=0`).
+
+   **CDC-NCM (выполнено, host-тесты + hardware на Windows):** `src/functions/ncm/ncm.c`,
+   `include/nyausb/ncm.h`. IAD `02/0D/00`, Communication interface `02/0D/00`
+   (Header `0x0110`, Union, Ethernet Networking 13 байт, NCM `0x0100` с
+   capabilities `0x21`), interrupt IN 16 байт/32 мс, Data interface `0x0A/00/01`
+   с alt 0 (без эндпоинтов) и alt 1 (bulk IN/OUT 64). NTB16: TX — NTH16 +
+   NDP16 + одна датаграмма с выравниванием 4 и ZLP при кратности 64; RX —
+   полная валидация NTH/NDP/терминатора/границ и выдача всех датаграмм.
+   Class-запросы `GET_NTB_PARAMETERS` (28 байт), `GET/SET_NTB_INPUT_SIZE`
+   (4/8 байт), `SET_ETHERNET_PACKET_FILTER`; уведомления
+   `CONNECTION_SPEED_CHANGE` + `NETWORK_CONNECTION` при alt 1 и по
+   `nyausb_ncm_set_link()`. MS OS 1.0 дескрипторы: `MSFT100` + vendor code
+   `0x01`, CompatibleID `WINNCM` (device, `wIndex=4`) — обязателен для
+   штатного Windows `UsbNcm.sys` (`usbncm.inf` матчит `USB\MS_COMP_WINNCM`);
+   важно не перечислять устройство с той же ревизией `bcdDevice` без MS OS
+   (Windows кэширует `osvc=0` в `usbfiles\usbflags\<VID><PID><REV>`). Host-тесты
+   `nyausb.ncm`. Hardware: `tests/hardware/wch32v307/ncm` (`1209:000D`,
+   `bcdDevice=0x0101`) — UsbNcm Host Device, DHCP `192.168.1.223/24`,
+   ping шлюза/8.8.8.8, DNS, HTTPS, загрузка 1 МБ ~496 КБ/с. В WCH USBFS
+   backend добавлена поддержка whole-transfer IN (несколько пакетов
+   max_packet на трансфер + ZLP), без чего NTB16 > 64 байт не отправлялись.
+   CDC-ECM — следующий шаг (на Windows штатно не поддерживается).
 3. **Conformance-набор бэкенда (выполнено для виртуального хоста).**
    `tests/conformance/conformance_device.c` + `tests/host/test_conformance.c`:
    протокол проверки контроллера/бэкенда, не зависящий от HID/CDC/MSC.
@@ -906,7 +928,9 @@ docs/               архитектура, ADR, портирование, фу�
    `USBFS_IRQn`, `USBFS_IRQHandler` с `WCH-Interrupt-fast`, критические
    секции через WCH CSR 0x800 — доступ к `mstatus` на QingKe V4 даёт
    illegal instruction). ISR только снимает флаги `INT_FG` и выставляет
-   события, буферы и EP0 стадии — в task-контексте. Прошивки
+   события, буферы и EP0 стадии — в task-контексте. Поддерживаются
+   whole-transfer IN (многопакетные передач > max_packet с покадровой
+   перезагрузкой SRAM-буфера и ZLP) и OUT. Прошивки
    `tests/hardware/wch32v307/{conformance,cdc_acm}` (сборка CMake +
    `riscv-wch-elf-gcc`, SDK из MounRiver `CH32V307VCT.zip`, прошивка через
    MounRiver OpenOCD `wch-riscv.cfg`). Проверено на CH32V307VCT6:

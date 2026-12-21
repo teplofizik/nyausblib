@@ -289,6 +289,10 @@ static void ep_runtime_reset(nyausb_wch_usbfs_t *usb)
         slot->xfer_len = 0u;
         slot->actual = 0u;
         slot->out_buf = NULL;
+        slot->in_buf = NULL;
+        slot->in_len = 0u;
+        slot->in_off = 0u;
+        slot->in_chunk = 0u;
         wr16(usb, WCH_REG_UEP_TX_LEN(n), 0u);
         wr8(usb, WCH_REG_UEP_TX_CTRL(n), UEP_T_RES_NAK);
         wr8(usb, WCH_REG_UEP_RX_CTRL(n), UEP_R_RES_NAK);
@@ -391,6 +395,23 @@ static void pump_endpoints(nyausb_wch_usbfs_t *usb)
                 continue;
             }
             slot->tx_tog ^= 1u;
+            if (slot->in_off < slot->in_len) {
+                slot->in_off = (uint16_t)(slot->in_off + slot->in_chunk);
+                if (slot->in_off < slot->in_len) {
+                    uint16_t chunk = (uint16_t)(slot->in_len - slot->in_off);
+                    if (chunk > slot->spec.max_packet) {
+                        chunk = slot->spec.max_packet;
+                    }
+                    if (slot->in_buf != NULL) {
+                        memcpy(slot_buf(usb, num),
+                               slot->in_buf + slot->in_off, chunk);
+                    }
+                    slot->in_chunk = chunk;
+                    wr16(usb, WCH_REG_UEP_TX_LEN(num), chunk);
+                    ep_set_tx_raw(usb, num, slot->tx_tog, UEP_T_RES_ACK);
+                    continue;
+                }
+            }
             if (slot->zlp_stage != 0u) {
                 slot->zlp_stage = 0u;
                 wr16(usb, WCH_REG_UEP_TX_LEN(num), 0u);
@@ -398,6 +419,10 @@ static void pump_endpoints(nyausb_wch_usbfs_t *usb)
                 continue;
             }
             slot->busy = 0u;
+            slot->in_buf = NULL;
+            slot->in_len = 0u;
+            slot->in_off = 0u;
+            slot->in_chunk = 0u;
             memset(&ev, 0, sizeof(ev));
             ev.type = NYAUSB_EVENT_EP_COMPLETE;
             ev.u.ep_complete.addr = slot->addr;
@@ -688,6 +713,10 @@ static nyausb_status_t op_ep_enable(void *ctx, uint8_t addr)
     slot->xfer_len = 0u;
     slot->actual = 0u;
     slot->out_buf = NULL;
+    slot->in_buf = NULL;
+    slot->in_len = 0u;
+    slot->in_off = 0u;
+    slot->in_chunk = 0u;
     slot->ctr_rx = 0u;
     slot->ctr_tx = 0u;
     slot->rx_len = 0u;
@@ -723,6 +752,10 @@ static void op_ep_disable(void *ctx, uint8_t addr)
         slot->ctr_rx = 0u;
         slot->ctr_tx = 0u;
         slot->out_buf = NULL;
+        slot->in_buf = NULL;
+        slot->in_len = 0u;
+        slot->in_off = 0u;
+        slot->in_chunk = 0u;
     }
     usb->port.exit_critical(usb->port.ctx);
 }
@@ -747,6 +780,10 @@ static nyausb_status_t op_ep_set_stall(void *ctx, uint8_t addr, bool stall)
     slot->zlp_stage = 0u;
     slot->ctr_rx = 0u;
     slot->ctr_tx = 0u;
+    slot->in_buf = NULL;
+    slot->in_len = 0u;
+    slot->in_off = 0u;
+    slot->in_chunk = 0u;
     if (stall) {
         slot->stalled = 1u;
         if (is_in) {
@@ -799,14 +836,18 @@ static nyausb_status_t op_ep_start_xfer(void *ctx, uint8_t addr, void *buf,
     }
 
     if (is_in) {
-        if (len > slot->spec.max_packet) {
-            usb->port.exit_critical(usb->port.ctx);
-            return NYAUSB_ERR_UNSUPPORTED;
+        uint16_t chunk = len;
+        if (chunk > slot->spec.max_packet) {
+            chunk = slot->spec.max_packet;
         }
-        if (len > 0u) {
-            memcpy(slot_buf(usb, num), buf, len);
+        if (chunk > 0u) {
+            memcpy(slot_buf(usb, num), buf, chunk);
         }
-        wr16(usb, WCH_REG_UEP_TX_LEN(num), len);
+        slot->in_buf = (const uint8_t *)buf;
+        slot->in_len = len;
+        slot->in_off = 0u;
+        slot->in_chunk = chunk;
+        wr16(usb, WCH_REG_UEP_TX_LEN(num), chunk);
         slot->xfer_len = len;
         slot->actual = len;
         slot->zlp_stage =

@@ -41,7 +41,12 @@
   встроенный 10BASE-T PHY/MAC (polled, цепочки DMA-дескрипторов, обход
   инверсной полярности PN через `PHY_MDIX`), кадры RNDIS ↔ Ethernet без
   IP-стека, Windows получает DHCP от LAN-роутера, проверен стабильный трафик
-  ~1.45 ГБ без NDIS reset; CDC-ECM — следующий шаг;
+  ~1.45 ГБ без NDIS reset;
+- функция CDC-NCM (`nyausb::ncm`): NTB16, class-запросы NCM, уведомления
+  SPEED_CHANGE/NETWORK_CONNECTION, MS OS 1.0 `WINNCM` для штатного драйвера
+  Windows `UsbNcm.sys`, host-тесты `nyausb.ncm`; hardware на CH32V307
+  (`tests/hardware/wch32v307/ncm`, `1209:000D`): UsbNcm Host Device,
+  DHCP `192.168.1.223`, ping/DNS/HTTPS, загрузка 1 МБ ~496 КБ/с;
 - виртуальный бэкенд/хост и host-тесты логики на ПК;
 - conformance-девайс для проверки бэкендов/контроллеров и хост-скрипт для
   реального ПК;
@@ -62,8 +67,8 @@
   9/9, CDC-эхо 13/64/100/300 байт работает;
 - все запланированные аппаратные бэкенды (ESP32-S3, STM32F4, AVR, STM32F1,
   WCH32V307) реализованы и проверены; из функций готовы CDC-ACM, HID, MSC,
-  MIDI, AVRISP и Audio UAC1 (host-тесты + hardware на ESP32-S3/STM32F411),
-  `network` ещё не реализован; ISO-эндпоинты в DWC2 поддерживаются.
+  MIDI, AVRISP, Audio UAC1, RNDIS и CDC-NCM (host-тесты + hardware на
+  ESP32-S3/STM32F411/CH32V307); ISO-эндпоинты в DWC2 поддерживаются.
 
 ## Документация
 
@@ -75,6 +80,7 @@
 - [AVRISP mkII](docs/functions/avrisp.md)
 - [Audio UAC1](docs/functions/audio.md)
 - [RNDIS](docs/functions/rndis.md)
+- [CDC-NCM](docs/functions/ncm.md)
 
 ## Сборка и тесты на ПК
 
@@ -125,6 +131,7 @@ target_link_libraries(app PRIVATE
 | `nyausb::avrisp` | Функция AVRISP mkII (V2 protocol, bulk IN/OUT) |
 | `nyausb::audio` | Функция USB Audio UAC1 (ISO playback/capture) |
 | `nyausb::rndis` | Функция RNDIS (USB Ethernet-адаптер) |
+| `nyausb::ncm` | Функция CDC-NCM (USB Ethernet-адаптер, NTB16) |
 | `nyausb::test_support` | Виртуальный бэкенд, хост и тестовая функция (только для host-тестов) |
 | `nyausb::conformance_device` | Vendor-функция для проверки бэкенда/контроллера (тестовые прошивки и host-тесты) |
 
@@ -151,15 +158,15 @@ definitions или собственным заголовком через CMake-
 ```text
 include/nyausb/      публичные заголовки: устройство, функции, бэкенд, ROM, контроль
 src/core/            переносимое ядро устройства
-src/functions/       переносимые USB-функции (cdc_acm, hid, msc, midi, avrisp, audio, rndis)
-tests/host/          тесты логики на ПК (nyausb.host, nyausb.cdc_acm, nyausb.conformance, nyausb.hid, nyausb.msc, nyausb.midi, nyausb.avrisp, nyausb.audio, nyausb.rndis)
+src/functions/       переносимые USB-функции (cdc_acm, hid, msc, midi, avrisp, audio, rndis, ncm)
+tests/host/          тесты логики на ПК (nyausb.host, nyausb.cdc_acm, nyausb.conformance, nyausb.hid, nyausb.msc, nyausb.midi, nyausb.avrisp, nyausb.audio, nyausb.rndis, nyausb.ncm)
 tests/host/support/  mock_backend, vhost, тестовая vendor-функция
 tests/conformance/   conformance_device.[ch] для проверки бэкендов
 tests/hardware/      прошивки: esp32s3/, stm32f4/, stm32f1/, avr/, wch32v307/ (conformance, cdc_acm, esp32s3/hid, esp32s3/audio, stm32f4/audio)
 port/controller/dwc2/ общий контроллерный слой Synopsys DWC2 (slave, без DMA)
 port/controller/avr_usb/ контроллерный слой AVR USB (single-bank, polling FIFO)
 port/controller/stm32_usb_fs/ контроллерный слой STM32 USB FS (PMA + BTABLE)
-port/controller/wch_usbfs/ контроллерный слой WCH USBFS (UEPn_DMA + SRAM-буферы)
+port/controller/wch_usbfs/ контроллерный слой WCH USBFS (UEPn_DMA + SRAM-буферы, whole-transfer IN/OUT)
 port/soc/esp32s3/    SoC-обвязка ESP32-S3
 port/soc/stm32f4/    SoC-обвязка STM32F4 (CMSIS, OTG FS)
 port/soc/stm32f1/    SoC-обвязка STM32F1 (USB FS, PA11/PA12, NVIC)
@@ -287,7 +294,9 @@ Conformance-прошивка (`1209:0002`, `WCH32V307-CONF`) проходит 9/
 CDC-прошивка (`1209:0001`, `WCH32V307-CDC`) — `cdc_echo.py` 4/4.
 RNDIS-донгл (`tests/hardware/wch32v307/rndis`, `1209:000C`, встроенный
 10BASE-T PHY) собирается так же; подробности и особенности отладки —
-в [docs/functions/rndis.md](docs/functions/rndis.md).
+в [docs/functions/rndis.md](docs/functions/rndis.md). NCM-донгл
+(`tests/hardware/wch32v307/ncm`, `1209:000D`, `bcdDevice=0x0101`) —
+в [docs/functions/ncm.md](docs/functions/ncm.md).
 
 ### AVR (ATmega32U4, Arduino Pro Micro 16 МГц)
 
@@ -353,8 +362,10 @@ examples/            примеры приложений и плат
 
 ## Ближайшие шаги
 
-1. CDC-ECM; пакетная hardware-проверка HID, MSC, MIDI и AVRISP на всех
-   платах. (RNDIS проверен: ESP32-S3 — Wi-Fi STA + NAPT, DHCP/ICMP/DNS/HTTP;
-   CH32V307 — встроенный 10M Ethernet PHY, DHCP от LAN, стабильный трафик.)
+1. CDC-ECM (на Windows штатно не поддерживается — проверять на Linux/macOS
+   или через отдельный драйвер); пакетная hardware-проверка HID, MSC, MIDI
+   и AVRISP на всех платах. (RNDIS и CDC-NCM проверены: ESP32-S3 —
+   Wi-Fi STA + NAPT, DHCP/ICMP/DNS/HTTP; CH32V307 — встроенный 10M Ethernet
+   PHY; NCM — UsbNcm Host Device, DHCP от LAN, 1 МБ ~496 КБ/с.)
 2. Расширение матрицы плат и контроллеров (ESP32-S2/C3/C6, STM32F303/F401/F407,
    STM32WB55, AT32F403A, CY7C68013A, GR-SAKURA и др.).

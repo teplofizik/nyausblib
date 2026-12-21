@@ -22,5 +22,6 @@
 #include "nyausb/avrisp.h"
 #include "nyausb/audio.h"
 #include "nyausb/rndis.h"
+#include "nyausb/ncm.h"
 
 #endif /* NYAUSB_H */
