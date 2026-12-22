@@ -77,6 +77,19 @@ static uint8_t sim_handle(isp_sim_t *s, const uint8_t *q)
     if (q[0] == 0x38u && q[1] == 0x00u) {
         return 0x80u;
     }
+    /* READ FUSE / LOCK: low 50 00, high 58 08, ext 50 08, lock 58 00. */
+    if (q[0] == 0x50u && q[1] == 0x00u) {
+        return 0xFFu;
+    }
+    if (q[0] == 0x58u && q[1] == 0x08u) {
+        return 0xDAu;
+    }
+    if (q[0] == 0x50u && q[1] == 0x08u) {
+        return 0xFDu;
+    }
+    if (q[0] == 0x58u && q[1] == 0x00u) {
+        return 0xFFu;
+    }
     if (q[0] == 0x4Du) {
         s->ext = q[2];
         return 0x00u;
@@ -402,6 +415,28 @@ static void test_protocol_basic(void)
         run_command(&f, read_osc, 6u, out, &n);
         CHECK_EQ(4u, n);
         CHECK_EQ(0x80u, out[2]);
+    }
+    {
+        uint8_t rd_fuse[] = { 0x18u, 0x04u, 0x50u, 0x00u, 0x00u, 0x00u };
+        uint8_t rd_hfuse[] = { 0x18u, 0x04u, 0x58u, 0x08u, 0x00u, 0x00u };
+        uint8_t rd_efuse[] = { 0x18u, 0x04u, 0x50u, 0x08u, 0x00u, 0x00u };
+        uint8_t rd_lock[] = { 0x1Au, 0x04u, 0x58u, 0x00u, 0x00u, 0x00u };
+        run_command(&f, rd_fuse, 6u, out, &n);
+        CHECK_EQ(4u, n);
+        CHECK_EQ(0x18u, out[0]);
+        CHECK_EQ(0x00u, out[1]);
+        CHECK_EQ(0xFFu, out[2]);
+        CHECK_EQ(0x00u, out[3]);
+        run_command(&f, rd_hfuse, 6u, out, &n);
+        CHECK_EQ(4u, n);
+        CHECK_EQ(0xDAu, out[2]);
+        run_command(&f, rd_efuse, 6u, out, &n);
+        CHECK_EQ(4u, n);
+        CHECK_EQ(0xFDu, out[2]);
+        run_command(&f, rd_lock, 6u, out, &n);
+        CHECK_EQ(4u, n);
+        CHECK_EQ(0x1Au, out[0]);
+        CHECK_EQ(0xFFu, out[2]);
     }
     {
         uint8_t spi_multi[] = { 0x1Du, 0x04u, 0x01u, 0x03u,

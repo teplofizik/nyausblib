@@ -153,8 +153,12 @@ static void app_init(void)
 `tests/host/test_avrisp.c`, цель `nyausb.avrisp`:
 
 - дескрипторы и перечисление;
-- `SIGN_ON`, параметры, `LOAD_ADDRESS`, `RESET_PROTECTION`, signature/osccal,
+- `SIGN_ON`, параметры, `LOAD_ADDRESS`, `RESET_PROTECTION`,
+  `READ_SIGNATURE_ISP` (`1E 95 0F`), `READ_FUSE_ISP` (low/high/ext
+  `FF/DA/FD`), `READ_LOCK_ISP` (`FF`), `READ_OSCCAL_ISP` (`80`),
   `SPI_MULTI`, неизвестные команды и drain полного 64-байтного пакета;
+  специализированные `READ_*_ISP` возвращают байт данных из выбранного
+  `RetByte` (1..4), неверный `RetByte` → `ST_ILLEGAL_PARAM` (`CA`);
 - `ENTER/LEAVE_PROGMODE_ISP`, программирование и чтение flash/EEPROM,
   256-байтный ответ (несколько IN-пакетов), ответ ровно 64 байта с ZLP,
   OUT-команды 64+ZLP и 64+6;
@@ -190,9 +194,11 @@ Hardware smoke:
 эмулятору `isp_sim_t` (на CH32V307/ESP32-S3/STM32F4/STM32F1 — flash 2048 Б,
 EEPROM 256 Б; на ATmega32U4 — flash 64 Б, EEPROM 8 Б). Эмулятор моделирует
 классические AVR ISP-команды: `READ SIGNATURE` `30 00 <addr> 00` (`1E 95 0F`),
-`CHIP ERASE` `AC 80 00 00` (flash/EEPROM → `0xFF`), `READ CALIBRATION`
-`38 00 00 00`, page commit (`0x4C`), busy polling и `LOAD EXTENDED ADDRESS`;
-на `AC 53 00 00` (Enter Programming Mode) возвращает `0x53` на 3-м SPI-байте.
+`READ FUSE` low/high/ext `50 00`/`58 08`/`50 08` → `FF/DA/FD`, `READ LOCK`
+`58 00` → `FF`, `READ CALIBRATION` `38 00 00 00` → `80`, `CHIP ERASE`
+`AC 80 00 00` (flash/EEPROM → `0xFF`), page commit (`0x4C`), busy polling и
+`LOAD EXTENDED ADDRESS`; на `AC 53 00 00` (Enter Programming Mode) возвращает
+`0x53` на 3-м SPI-байте.
 Параметры: build 4/5, hw 3, sw 1.2, vtarget 50, sck 6, reset polarity 1,
 discharge delay 7, poll limit 8.
 

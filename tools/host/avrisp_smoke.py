@@ -185,6 +185,22 @@ def main():
         check("signature_1e950f", sig == [0x1E, 0x95, 0x0F],
               " ".join("%02x" % b for b in sig))
 
+        # Specialized single-byte reads: RetByte=4 selects the 4th SPI byte.
+        for name, opcode, tx, expect in [
+                ("read_fuse_low", 0x18, (0x50, 0x00, 0x00, 0x00), 0xFF),
+                ("read_fuse_high", 0x18, (0x58, 0x08, 0x00, 0x00), 0xDA),
+                ("read_fuse_ext", 0x18, (0x50, 0x08, 0x00, 0x00), 0xFD),
+                ("read_lock", 0x1A, (0x58, 0x00, 0x00, 0x00), 0xFF),
+                ("read_osccal", 0x1C, (0x38, 0x00, 0x00, 0x00), 0x80)]:
+            r = dev.command([opcode, 4] + list(tx), 4)
+            ok = (len(r) == 4 and r[0] == opcode and r[1] == ST_OK and
+                  r[2] == expect and r[3] == ST_OK)
+            check(name, ok, "value=%02x" % r[2] if len(r) >= 3 else r.hex(" "))
+
+        r = dev.command([0x18, 5, 0x50, 0x00, 0x00, 0x00], 2)
+        check("read_fuse_bad_retbyte", r == bytes([0x18, 0xCA]),
+              r.hex(" "))
+
         img = bytes([0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88])
         status("load_addr_0", dev.command([CMD_LOAD_ADDRESS, 0, 0, 0, 0], 2))
         prog = bytes([CMD_PROGRAM_FLASH_ISP, 0x00, 0x08, 0x91, 5,

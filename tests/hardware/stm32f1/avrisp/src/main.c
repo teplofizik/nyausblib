@@ -66,6 +66,19 @@ static uint8_t sim_handle(isp_sim_t *s, const uint8_t *q)
     if (q[0] == 0x38u && q[1] == 0x00u) {
         return 0x80u;
     }
+    /* READ FUSE / LOCK: low 50 00, high 58 08, ext 50 08, lock 58 00. */
+    if (q[0] == 0x50u && q[1] == 0x00u) {
+        return 0xFFu;
+    }
+    if (q[0] == 0x58u && q[1] == 0x08u) {
+        return 0xDAu;
+    }
+    if (q[0] == 0x50u && q[1] == 0x08u) {
+        return 0xFDu;
+    }
+    if (q[0] == 0x58u && q[1] == 0x00u) {
+        return 0xFFu;
+    }
     if (q[0] == 0x4Du) {
         s->ext = q[2];
         return 0x00u;
