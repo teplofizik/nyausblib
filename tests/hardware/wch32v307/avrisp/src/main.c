@@ -41,7 +41,8 @@ static uint8_t sim_handle(isp_sim_t *s, const uint8_t *q)
     uint16_t addr;
     uint32_t idx;
 
-    if (q[0] == 0xACu && q[1] == 0x53u) {
+    /* Classic AVR ISP: READ SIGNATURE 0x30 0x00 <addr> 0x00. */
+    if (q[0] == 0x30u && q[1] == 0x00u) {
         switch (q[2]) {
         case 0x00u:
             return 0x1Eu;
@@ -49,13 +50,19 @@ static uint8_t sim_handle(isp_sim_t *s, const uint8_t *q)
             return 0x95u;
         case 0x02u:
             return 0x0Fu;
-        case 0x30u:
-            memset(s->flash, 0xFF, sizeof(s->flash));
-            memset(s->eeprom, 0xFF, sizeof(s->eeprom));
-            return 0x00u;
         default:
             return 0x00u;
         }
+    }
+    /* CHIP ERASE 0xAC 0x80 0x00 0x00. */
+    if (q[0] == 0xACu && q[1] == 0x80u) {
+        memset(s->flash, 0xFF, sizeof(s->flash));
+        memset(s->eeprom, 0xFF, sizeof(s->eeprom));
+        return 0x00u;
+    }
+    /* READ CALIBRATION / OSCCAL 0x38 0x00 0x00 0x00. */
+    if (q[0] == 0x38u && q[1] == 0x00u) {
+        return 0x80u;
     }
     if (q[0] == 0x4Du) {
         s->ext = q[2];
@@ -108,6 +115,10 @@ static uint8_t sim_transfer(void *user, uint8_t out)
     uint8_t resp = 0x00u;
 
     s->seq[s->seq_len++] = out;
+    if (s->seq_len == 3u && s->seq[0] == 0xACu && s->seq[1] == 0x53u &&
+        s->seq[2] == 0x00u) {
+        resp = 0x53u; /* Enter Programming Mode acknowledge (3rd byte). */
+    }
     if (s->seq_len == 4u) {
         memcpy(q, s->seq, sizeof(q));
         s->seq_len = 0u;

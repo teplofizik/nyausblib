@@ -188,10 +188,13 @@ Hardware smoke:
 
 Прошивка не требует реального AVR-чипа: колбэки ISP подключены к встроенному
 эмулятору `isp_sim_t` (на CH32V307/ESP32-S3/STM32F4/STM32F1 — flash 2048 Б,
-EEPROM 256 Б; на ATmega32U4 — flash 64 Б, EEPROM 8 Б; сигнатура `1E 95 0F`,
-chip erase, page commit, busy polling, `LOAD EXTENDED ADDRESS`). Параметры:
-build 4/5, hw 3, sw 1.2, vtarget 50, sck 6, reset polarity 1, discharge
-delay 7, poll limit 8.
+EEPROM 256 Б; на ATmega32U4 — flash 64 Б, EEPROM 8 Б). Эмулятор моделирует
+классические AVR ISP-команды: `READ SIGNATURE` `30 00 <addr> 00` (`1E 95 0F`),
+`CHIP ERASE` `AC 80 00 00` (flash/EEPROM → `0xFF`), `READ CALIBRATION`
+`38 00 00 00`, page commit (`0x4C`), busy polling и `LOAD EXTENDED ADDRESS`;
+на `AC 53 00 00` (Enter Programming Mode) возвращает `0x53` на 3-м SPI-байте.
+Параметры: build 4/5, hw 3, sw 1.2, vtarget 50, sck 6, reset polarity 1,
+discharge delay 7, poll limit 8.
 
 Проверено на Raspberry Pi (Raspberry Pi OS, kernel 6.18, aarch64) для всех
 пяти плат (CH32V307, ESP32-S3, STM32F4, STM32F1, ATmega32U4) через `pyusb`

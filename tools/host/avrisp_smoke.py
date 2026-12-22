@@ -168,14 +168,15 @@ def main():
         status("load_address", r)
 
         # --- ISP programming mode ----------------------------------------
-        enter = [CMD_ENTER_PROGMODE_ISP, 10, 1, 2, 2, 0, 0, 0,
+        enter = [CMD_ENTER_PROGMODE_ISP, 10, 1, 2, 2, 0, 0x53, 3,
                  0xAC, 0x53, 0x00, 0x00]
         status("enter_progmode", dev.command(enter, 2))
 
         sig = []
         for idx in range(3):
+            # Classic AVR READ SIGNATURE BYTE: 30 00 <addr> 00.
             r = dev.command([CMD_READ_SIGNATURE_ISP, 4,
-                             0xAC, 0x53, idx, 0x00], 4)
+                             0x30, 0x00, idx, 0x00], 4)
             ok = (len(r) == 4 and r[0] == CMD_READ_SIGNATURE_ISP and
                   r[1] == ST_OK and r[3] == ST_OK)
             sig.append(r[2] if ok else -1)
@@ -227,13 +228,13 @@ def main():
 
         # Arbitrary SPI exchange.
         r = dev.command([CMD_SPI_MULTI, 4, 1, 3,
-                         0xAC, 0x53, 0x00, 0x00], 4)
+                         0x30, 0x00, 0x00, 0x00], 4)
         ok = (len(r) == 4 and r[0] == CMD_SPI_MULTI and
               r[1] == ST_OK and r[2] == 0x1E and r[3] == ST_OK)
         check("spi_multi", ok, r.hex(" "))
 
         # Chip erase with ready/busy polling.
-        erase = [CMD_CHIP_ERASE_ISP, 1, 1, 0xAC, 0x53, 0x30, 0x00]
+        erase = [CMD_CHIP_ERASE_ISP, 1, 1, 0xAC, 0x80, 0x00, 0x00]
         status("chip_erase", dev.command(erase, 2))
         status("load_addr_0_g", dev.command([CMD_LOAD_ADDRESS, 0, 0, 0, 0], 2))
         r = dev.command([CMD_READ_FLASH_ISP, 0x00, 0x08, 0x20], 11)

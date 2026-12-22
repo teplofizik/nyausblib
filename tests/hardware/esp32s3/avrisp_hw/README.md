@@ -64,10 +64,11 @@ MISO) on Windows via WinUSB + pyusb (`avrisp_probe.py`):
   readback verify, and full restore of the original 32 KiB flash with
   byte-for-byte verification — all passed.
 
-Note: the simulator smoke firmware and `tools/host/avrisp_smoke.py` use
-`AC 53 <idx> 00` for signature reads, while a real classic AVR needs
-`30 00 <addr> 00` and `AC 80 00 00` for chip erase; `avrisp_probe.py` uses
-the real-AVR commands.
+The simulator smoke firmware (all `tests/hardware/*/avrisp`) and
+`tools/host/avrisp_smoke.py` model the classic AVR ISP commands: READ
+SIGNATURE `30 00 <addr> 00`, CHIP ERASE `AC 80 00 00`, READ CALIBRATION
+`38 00 00 00`, and the Enter Programming Mode `0x53` acknowledge on the 3rd
+SPI byte (so a host using PollIndex=3/PollValue=0x53 succeeds).
 
 For a full programming check the target flash can be read, programmed and
 verified through the same V2 commands (`LOAD_ADDRESS`, `PROGRAM_FLASH_ISP`,

@@ -53,7 +53,8 @@ static uint8_t sim_handle(isp_sim_t *s, const uint8_t *q)
     uint16_t addr;
     uint32_t idx;
 
-    if (q[0] == 0xACu && q[1] == 0x53u) {
+    /* Classic AVR ISP: READ SIGNATURE 0x30 0x00 <addr> 0x00. */
+    if (q[0] == 0x30u && q[1] == 0x00u) {
         switch (q[2]) {
         case 0x00u:
             return 0x1Eu;
@@ -61,14 +62,20 @@ static uint8_t sim_handle(isp_sim_t *s, const uint8_t *q)
             return 0x95u;
         case 0x02u:
             return 0x0Fu;
-        case 0x30u:
-            memset(s->flash, 0, sizeof(s->flash));
-            memset(s->eeprom, 0, sizeof(s->eeprom));
-            s->erased = 1u;
-            return 0x00u;
         default:
             return 0x00u;
         }
+    }
+    /* CHIP ERASE 0xAC 0x80 0x00 0x00. */
+    if (q[0] == 0xACu && q[1] == 0x80u) {
+        memset(s->flash, 0xFF, sizeof(s->flash));
+        memset(s->eeprom, 0xFF, sizeof(s->eeprom));
+            s->erased = 1u;
+        return 0x00u;
+    }
+    /* READ CALIBRATION / OSCCAL 0x38 0x00 0x00 0x00. */
+    if (q[0] == 0x38u && q[1] == 0x00u) {
+        return 0x80u;
     }
     if (q[0] == 0x4Du) {
         s->ext = q[2];
@@ -126,6 +133,10 @@ static uint8_t sim_transfer(void *user, uint8_t out)
     }
     s->xfer_count++;
     s->seq[s->seq_len++] = out;
+    if (s->seq_len == 3u && s->seq[0] == 0xACu && s->seq[1] == 0x53u &&
+        s->seq[2] == 0x00u) {
+        resp = 0x53u; /* Enter Programming Mode acknowledge (3rd byte). */
+    }
     if (s->seq_len == 4u) {
         memcpy(q, s->seq, sizeof(q));
         s->seq_len = 0u;
@@ -375,9 +386,9 @@ static void test_protocol_basic(void)
         CHECK_EQ(0xC9u, out[1]);
     }
     {
-        uint8_t read_sig[] = { 0x1Bu, 0x04u, 0xACu, 0x53u, 0x00u, 0x00u };
+        uint8_t read_sig[] = { 0x1Bu, 0x04u, 0x30u, 0x00u, 0x00u, 0x00u };
         uint8_t read_bad[] = { 0x18u, 0x05u, 0x50u, 0x00u, 0x00u, 0x00u };
-        uint8_t read_osc[] = { 0x1Cu, 0x04u, 0xACu, 0x53u, 0x01u, 0x00u };
+        uint8_t read_osc[] = { 0x1Cu, 0x04u, 0x38u, 0x00u, 0x00u, 0x00u };
         run_command(&f, read_sig, 6u, out, &n);
         CHECK_EQ(4u, n);
         CHECK_EQ(0x1Bu, out[0]);
@@ -390,11 +401,11 @@ static void test_protocol_basic(void)
         CHECK_EQ(0xCAu, out[1]);
         run_command(&f, read_osc, 6u, out, &n);
         CHECK_EQ(4u, n);
-        CHECK_EQ(0x95u, out[2]);
+        CHECK_EQ(0x80u, out[2]);
     }
     {
         uint8_t spi_multi[] = { 0x1Du, 0x04u, 0x01u, 0x03u,
-                                0xACu, 0x53u, 0x00u, 0x00u };
+                                0x30u, 0x00u, 0x00u, 0x00u };
         run_command(&f, spi_multi, 8u, out, &n);
         CHECK_EQ(4u, n);
         CHECK_EQ(0x1Du, out[0]);
@@ -433,7 +444,7 @@ static void test_isp_program_read(void)
     enumerate(&f);
 
     {
-        uint8_t enter[] = { 0x10u, 10u, 1u, 2u, 2u, 0u, 0u, 0u,
+        uint8_t enter[] = { 0x10u, 10u, 1u, 2u, 2u, 0u, 0x53u, 3u,
                             0xACu, 0x53u, 0x00u, 0x00u };
         run_command(&f, enter, (uint16_t)sizeof(enter), out, &n);
         CHECK_EQ(2u, n);
@@ -644,20 +655,20 @@ static void test_isp_misc(void)
     f.sim.flash[0] = 0xAAu;
     f.sim.busy_polls = 2u;
     {
-        uint8_t erase[] = { 0x12u, 1u, 1u, 0xACu, 0x53u, 0x30u, 0x00u };
+        uint8_t erase[] = { 0x12u, 1u, 1u, 0xACu, 0x80u, 0x00u, 0x00u };
         run_command(&f, erase, 7u, out, &n);
         CHECK_EQ(2u, n);
         CHECK_EQ(0x12u, out[0]);
         CHECK_EQ(0x00u, out[1]);
         CHECK_EQ(1u, f.sim.erased);
-        CHECK_EQ(0x00u, f.sim.flash[0]);
+        CHECK_EQ(0xFFu, f.sim.flash[0]);
         CHECK_EQ(0u, f.sim.busy_polls);
     }
 
     /* Busy forever: poll_limit=8 stops the wait and reports RDY/BSY timeout. */
     f.sim.busy_polls = 1000u;
     {
-        uint8_t erase[] = { 0x12u, 1u, 1u, 0xACu, 0x53u, 0x30u, 0x00u };
+        uint8_t erase[] = { 0x12u, 1u, 1u, 0xACu, 0x80u, 0x00u, 0x00u };
         run_command(&f, erase, 7u, out, &n);
         CHECK_EQ(2u, n);
         CHECK_EQ(0x12u, out[0]);
@@ -668,7 +679,7 @@ static void test_isp_misc(void)
 
     /* Chip erase with fixed delay. */
     {
-        uint8_t erase[] = { 0x12u, 12u, 0u, 0xACu, 0x53u, 0x30u, 0x00u };
+        uint8_t erase[] = { 0x12u, 12u, 0u, 0xACu, 0x80u, 0x00u, 0x00u };
         uint32_t delay_before = f.sim.delay_total_ms;
         run_command(&f, erase, 7u, out, &n);
         CHECK_EQ(2u, n);
