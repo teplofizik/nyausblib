@@ -560,6 +560,62 @@ endpoint). SoC-обвязка: `port/soc/at32f403a/nyausb_backend_at32f403a.[ch]
 - Для `conformance_usb.py` на Windows нужна x64-битная `libusb-1.0.dll`;
   для DFU-устройства `2e3c:df11` — WinUSB через Zadig.
 
+### K1986BE92FI / MDR1211FI (Milandr MDR USB device) — реализовано
+
+Контроллерный слой: `port/controller/milandr_usb/nyausb_milandr_usb.[ch]`
+(собственный, не использует `USB_Library` Milandr). SoC-обвязка:
+`port/soc/k1986be92fi/nyausb_backend_k1986be92fi.[ch]`.
+Прошивки: `tests/hardware/k1986be92fi/{conformance,cdc_acm}`.
+
+- Контроллер `MDR_USB` (`0x40010000`): SEP0 — control EP0, SEP1..SEP3 —
+  три non-control endpoint (по одному направлению на номер), пакет до 64 Б,
+  FIFO на каждый SEP (`RXFD/RXFDC_L/RXFDC_H/RXFC/TXFD/TXFC`). ISO не
+  поддерживается. Регистры `CTRL`, `HSCR`, `SC`, `SIM` пишутся через
+  set/clear-маски (`USB_SFR_SET`: младшие 16 бит — set, старшие — clear);
+  `SIS` очищается записью единиц.
+- ISR (`nyausb_milandr_usb_isr`) только запоминает `SCRESETEV`/`SCSOFREC` и
+  сканирует `EPRDY` вооружённых SEP: `SCTDONE` — общий флаг, поэтому
+  `scan_done()` вызывается и в ISR, и в `pump()` (task-контекст), чтобы
+  потерянное ребро `SCTDONE` не теряло завершение. Разбор SETUP/EP0/FIFO
+  идёт в `poll_event`/`pump` в критической секции (PRIMASK).
+- EP0: вооружение под SETUP (`EPEN | EPSSTALL_NotReply`, `EPDATASEQ=Data0`,
+  `EPRDY`), чтение 8 байт SETUP из FIFO, IN/OUT data stage и status stage
+  с явным `ep0_data1` (стартует с Data1 после SETUP, чередуется после каждого
+  пакета, включая ZLP), STALL с повторным вооружением по следующему
+  SETUP/транзакции. `SA` обновляется в `op_set_address` после status stage.
+- Non-control: IN — программный data toggle (`EPDATASEQ` пишется перед
+  каждым пакетом; `len <= max_packet`, ZLP-фаза по флагу `NYAUSB_XFER_ZLP`),
+  OUT — data toggle ведёт аппаратура, прошивка только перевзводит `EPRDY`
+  (как в SPL `USB_EP_doDataOut`), multi-packet OUT завершается по короткому
+  пакету или заполнению буфера. Halt: `EPSSTALL_Reply | EPRDY_Ready`,
+  повторный STALL на каждую новую транзакцию до `CLEAR_FEATURE(HALT)`.
+- Тактирование (SoC-обвязка): `PER_CLOCK` бит 2 (USB PCLK); HSE 8 МГц ON и
+  ожидание `HSE_RDY`; `USB_CLOCK` — `USB_CLK_EN | C2_SEL | C1 = HSEdiv1`;
+  `PLL_CONTROL` — `PLL_USB_ON | MUL = 6 (0x5)`; ожидание `PLL_USB_RDY`;
+  NVIC `USB_IRQn = 2`, вектор `USB_IRQHandler`. CPU остаётся на HSI 8 МГц.
+  `HSCR` в `op_init`: сброс ядра (`RESET_CORE_Reset` → задержка →
+  `RESET_CORE_Work`), device mode, pull-up/reset TX/RX; в `set_connected(true)`:
+  `EN_RX | EN_TX | DP_PULLUP`; `SC = SCGEN | SCFSP_Full | SCFSR_12Mb`.
+- Сборка: CMake + `arm-none-eabi-gcc` (cortex-m3, soft float);
+  `MDR32_CUBE_DIR` указывает на `common` примеров
+  `K1986BE92FI-Mini_usb_examples` (`Drivers/CMSIS/CoreSupport`,
+  `Drivers/CMSIS/DeviceSupport/{inc,startup}`, `Drivers/SPL/{inc}`,
+  `Drivers/SPL` с `MDR32FxQI_config.h`, startup
+  `Startup/startup_gcc_MDR32F9Q2I.s`, `system_K1986VE9xI.c`). SPL-драйверы
+  `.c` и `USB_Library` не компилируются. Линкер `MDR32F9Q2I.ld` — 128K
+  flash / 32K RAM (`0x08000000`/`0x20000000`).
+- Прошивка: OpenOCD `target/mdr32f9q2i.cfg` (flash-драйвер `mdr`),
+  интерфейс `interface/cmsis-dap.cfg` (`transport select swd`) или
+  `interface/stlink.cfg`:
+  `program <bin> 0x08000000 verify reset exit`. После перепрошивки на Windows
+  драйвер может не стартовать на первом перечислении — помогает
+  `openocd ... -c "init" -c "reset run" -c exit` или переподключение USB.
+- Проверено на K1986BE92FI-Mini (CMSIS-DAP ESP32-S3): conformance-прошивка
+  `1209:0002` (`K1986BE92FI-CONF`) проходит `tools/host/conformance_usb.py`
+  9/9; CDC-прошивка `1209:0001` (`K1986BE92FI-CDC`) проходит
+  `tools/host/cdc_echo.py` 4/4 (13/64/100/300 байт). Для `conformance_usb.py`
+  на Windows нужна x64 `libusb-1.0.dll` и WinUSB-драйвер для `1209:0002`.
+
 ### WCH32V307 (WCH USBFS device) — реализовано
 
 Контроллерный слой: `port/controller/wch_usbfs/nyausb_wch_usbfs.[ch]`.

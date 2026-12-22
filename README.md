@@ -122,11 +122,17 @@
   PA11/PA12 MUX, D+ pull-up через `USB->cfg.puo`; на AT32F403ACGU7 Black Pill
   conformance-набор проходит 9/9, CDC-эхо 13/64/100/300 байт — 4/4 (прошивка
   через встроенный USB DFU);
+- бэкенд K1986BE92FI / MDR1211FI (`port/controller/milandr_usb/` +
+  `port/soc/k1986be92fi/`): собственный контроллерный слой Milandr MDR USB
+  (SEP0 — EP0, SEP1..SEP3 — три non-control endpoint, пакет 64 Б, без ISO),
+  USB 48 МГц от HSE 8 МГц ×6 через `USB_PLL` (CPU на HSI 8 МГц); на
+  K1986BE92FI-Mini conformance-набор проходит 9/9, CDC-эхо 13/64/100/300
+  байт — 4/4 (прошивка через CMSIS-DAP/OpenOCD `target/mdr32f9q2i.cfg`);
 - общий контроллерный слой WCH USBFS (`port/controller/wch_usbfs/`) и бэкенд
   CH32V307 (`port/soc/wch32v307/`): на CH32V307 conformance-набор проходит
   9/9, CDC-эхо 13/64/100/300 байт работает;
 - аппаратные бэкенды ESP32-S3, ESP32-S2 (проверен на S2 Mini), STM32F4,
-  AVR, STM32F1, STM32WB55, AT32F403A, WCH32V307 реализованы; на ESP32-S3/STM32F411/CH32V307 и
+  AVR, STM32F1, STM32WB55, AT32F403A, K1986BE92FI, WCH32V307 реализованы; на ESP32-S3/STM32F411/CH32V307 и
   Raspberry Pi проверены функции CDC-ACM, HID, MSC, MIDI, AVRISP, Audio UAC1,
   RNDIS, CDC-NCM и CDC-ECM; ISO-эндпоинты в DWC2 поддерживаются.
 
@@ -233,17 +239,19 @@ src/functions/       переносимые USB-функции (cdc_acm, hid, ms
 tests/host/          тесты логики на ПК (nyausb.host, nyausb.cdc_acm, nyausb.conformance, nyausb.hid, nyausb.msc, nyausb.midi, nyausb.avrisp, nyausb.audio, nyausb.rndis, nyausb.ncm, nyausb.ecm, nyausb.cmsis_dap)
 tests/host/support/  mock_backend, vhost, тестовая vendor-функция
 tests/conformance/   conformance_device.[ch] для проверки бэкендов
-tests/hardware/      прошивки: esp32s2/, esp32s3/, stm32f4/, stm32f1/, stm32wb55/, at32f403a/, avr/, wch32v307/ (conformance, cdc_acm, esp32s3/hid, esp32s3/audio, esp32s3/cmsis_dap, stm32f4/audio)
+tests/hardware/      прошивки: esp32s2/, esp32s3/, stm32f4/, stm32f1/, stm32wb55/, at32f403a/, k1986be92fi/, avr/, wch32v307/ (conformance, cdc_acm, esp32s3/hid, esp32s3/audio, esp32s3/cmsis_dap, stm32f4/audio)
 port/controller/dwc2/ общий контроллерный слой Synopsys DWC2 (slave, без DMA)
 port/controller/avr_usb/ контроллерный слой AVR USB (single-bank, polling FIFO)
 port/controller/stm32_usb_fs/ контроллерный слой STM32 USB FS (PMA + BTABLE, режимы F1 и WB)
 port/controller/wch_usbfs/ контроллерный слой WCH USBFS (UEPn_DMA + SRAM-буферы, whole-transfer IN/OUT)
+port/controller/milandr_usb/ контроллерный слой Milandr MDR USB (SEP0..SEP3, FIFO, SIS/SIM, HSCR)
 port/soc/esp32s2/    SoC-обвязка ESP32-S2 (DWC2, internal PHY)
 port/soc/esp32s3/    SoC-обвязка ESP32-S3
 port/soc/stm32f4/    SoC-обвязка STM32F4 (CMSIS, OTG FS)
 port/soc/stm32f1/    SoC-обвязка STM32F1 (USB FS, PA11/PA12, NVIC)
 port/soc/stm32wb55/  SoC-обвязка STM32WB55 (HSI48 + CRS, VDDUSB, DPPU, PA11/PA12 AF10)
 port/soc/at32f403a/  SoC-обвязка AT32F403A (HICK 48 МГц + ACC, PA11/PA12 MUX, D+ pull-up через cfg.puo)
+port/soc/k1986be92fi/ SoC-обвязка K1986BE92FI (HSE 8 МГц ×6 USB_PLL = 48 МГц, MDR USB, NVIC USB_IRQn)
 port/soc/atmega32u4/ SoC-обвязка ATmega32U4 (PLL 48 МГц, USB_GEN/USB_COM)
 port/soc/wch32v307/  SoC-обвязка CH32V307 (WCH USBFS, RCC, PFIC/NVIC)
 tools/host/          conformance_usb.py (pyusb), cdc_echo.py (pyserial), hid_smoke.py (Windows HID API)
@@ -464,6 +472,36 @@ dfu-util -d 2e3c:df11 -a 0 -s 0x08000000:leave \
 (`tests/hardware/at32f403a/cdc_acm`, `1209:0001`, `AT32F403A-CDC`) —
 `tools/host/cdc_echo.py` 4/4 (13/64/100/300 байт). Подробности —
 в `tests/hardware/at32f403a/README.md` и [docs/porting.md](docs/porting.md).
+
+### K1986BE92FI (MDR1211FI, MDR USB FS device)
+
+```sh
+cmake -S tests/hardware/k1986be92fi/conformance -B build-k1986 -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE=$PWD/tests/hardware/k1986be92fi/cmake/gcc-arm-none-eabi.cmake \
+  -DMDR32_CUBE_DIR=<path-to-common>
+cmake --build build-k1986
+openocd -f interface/cmsis-dap.cfg -c "transport select swd" \
+  -f target/mdr32f9q2i.cfg \
+  -c "program build-k1986/nyausb_k1986be92fi_conformance.bin 0x08000000 verify reset exit"
+```
+
+`MDR32_CUBE_DIR` указывает на каталог `common` примеров
+`K1986BE92FI-Mini_usb_examples` (`Drivers/CMSIS`, `Drivers/SPL/inc`,
+`Startup/startup_gcc_MDR32F9Q2I.s`). Перед сборкой нужен `arm-none-eabi-gcc`.
+Бэкенд `port/soc/k1986be92fi/` использует собственный контроллерный слой
+`port/controller/milandr_usb/` (SEP0 — EP0, SEP1..SEP3 — три non-control
+endpoint, пакет 64 Б, без ISO) и тактирует USB от **HSE 8 МГц ×6 = 48 МГц**
+через `USB_PLL` (`USB_CLOCK = CLK_EN | C2_SEL | HSEdiv1`,
+`PLL_CONTROL = PLL_USB_ON | MUL6`), CPU остаётся на HSI 8 МГц. Линкер
+`MDR32F9Q2I.ld` — 128K flash / 32K RAM. Прошивка через CMSIS-DAP или ST-Link
+(OpenOCD `target/mdr32f9q2i.cfg`). После перепрошивки на Windows может
+понадобиться `openocd ... -c "init" -c "reset run" -c exit` (или переподключить
+USB), чтобы драйвер стартовал на чистом перечислении. Conformance-прошивка
+(`1209:0002`, `K1986BE92FI-CONF`) проходит `tools/host/conformance_usb.py`
+9/9, CDC-прошивка (`tests/hardware/k1986be92fi/cdc_acm`, `1209:0001`,
+`K1986BE92FI-CDC`) — `tools/host/cdc_echo.py` 4/4 (13/64/100/300 байт).
+Подробности — в `tests/hardware/k1986be92fi/README.md` и
+[docs/porting.md](docs/porting.md).
 
 ### WCH32V307 (CH32V307VCT6, USBFS device)
 

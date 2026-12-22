@@ -621,6 +621,14 @@ void            (*set_address_prepare)(void *ctx, uint8_t addr); /* опцион
   `port/soc/at32f403a/` с HICK 48 МГц + ACC (внешний кварц не нужен),
   PA11/PA12 MUX и прошивкой через USB DFU (см. раздел AT32F403A выше).
 
+### Milandr (K1986BE92FI / MDR1211FI)
+
+- K1986BE92FI использует собственный контроллерный слой
+  `port/controller/milandr_usb/` (SEP0..SEP3, FIFO, `SIS/SIM`, `HSCR`) и
+  SoC-обвязку `port/soc/k1986be92fi/` с USB PLL от HSE 8 МГц ×6 = 48 МГц;
+  три non-control endpoint, без ISO, пакет 64 Б (см. раздел K1986BE92FI
+  выше и `tests/hardware/k1986be92fi/README.md`).
+
 ## 9. Тестирование
 
 Логика USB и контроллер проверяются раздельно. Аппаратные тесты не должны
@@ -799,7 +807,7 @@ src/
   functions/        cdc_acm/, hid/, msc/, midi/, audio/, net/, vendor/, ...
   services/         avrisp/, scsi/, ... (не USB-классы)
 port/
-  controller/       dwc2/, stm32_fsdev/, avr_usb/, wch_usbfs/, wch_usbhs/, ...
+  controller/       dwc2/, stm32_usb_fs/, avr_usb/, wch_usbfs/, milandr_usb/, ...
   soc/              esp32s2/, esp32s3/, stm32f4/, stm32f1/, ...
 tests/
   host/             unit-тесты ядра и функций (test_main, test_cdc_acm, test_conformance)
