@@ -85,8 +85,9 @@
   conformance-набор (9/9 сценариев) через vendor-устройство `1209:0002`;
 - бэкенд ESP32-S2 (тот же DWC2-слой, full-speed device): SoC-обвязка
   `port/soc/esp32s2/` и conformance-прошивка `tests/hardware/esp32s2/conformance`
-  собраны (PlatformIO/ESP-IDF 5.5.0, RAM 12560 Б, flash 197406 Б); прогон
-  `conformance_usb.py` ожидает подключения S2-платы;
+  проверены на LOLIN S2 Mini (`lolin_s2_mini`, PlatformIO/ESP-IDF 5.5.0,
+  RAM 12560 Б, flash 197406 Б): `conformance_usb.py` — 9/9 сценариев,
+  0 ошибок (`1209:0002`, `ESP32S2-CONF`, Windows WinUSB);
 - **ESP32-C3 и ESP32-C6 не поддерживаются** как USB-device для nyausb: у них
   нет USB OTG (`SOC_USB_OTG_SUPPORTED` отсутствует, есть только фиксированный
   USB-Serial/JTAG без программируемых эндпоинтов);
@@ -102,7 +103,7 @@
 - общий контроллерный слой WCH USBFS (`port/controller/wch_usbfs/`) и бэкенд
   CH32V307 (`port/soc/wch32v307/`): на CH32V307 conformance-набор проходит
   9/9, CDC-эхо 13/64/100/300 байт работает;
-- аппаратные бэкенды ESP32-S3, ESP32-S2 (сборка/ожидает S2-плату), STM32F4,
+- аппаратные бэкенды ESP32-S3, ESP32-S2 (проверен на S2 Mini), STM32F4,
   AVR, STM32F1, WCH32V307 реализованы; на ESP32-S3/STM32F411/CH32V307 и
   Raspberry Pi проверены функции CDC-ACM, HID, MSC, MIDI, AVRISP, Audio UAC1,
   RNDIS, CDC-NCM и CDC-ECM; ISO-эндпоинты в DWC2 поддерживаются.
@@ -227,13 +228,19 @@ docs/                архитектура, ADR, портирование, оп
 
 SoC-обвязка `port/soc/esp32s2/nyausb_backend_esp32s2.[ch]` использует общий
 DWC2-слой; размер FIFO уточняется из `GHWCFG3.dfifodepth`. Conformance-проект
-`tests/hardware/esp32s2/conformance` (`esp32-s2-saola-1`, ESP-IDF 5.5.0)
-собирается; RAM 12560 Б, flash 197406 Б. После подключения S2-платы:
+`tests/hardware/esp32s2/conformance` (`lolin_s2_mini`, ESP-IDF 5.5.0)
+собирается и прошивается; RAM 12560 Б, flash 197406 Б. Проверено на LOLIN
+S2 Mini:
 
 ```sh
 pio run -d tests/hardware/esp32s2/conformance -e esp32s2 -t upload
 python tools/host/conformance_usb.py --vid 0x1209 --pid 0x0002
 ```
+
+`1209:0002`, serial `ESP32S2-CONF`; Windows привязывает WinUSB, скрипт
+проходит все 9 сценариев (`9 case(s), 0 failure(s)`: ping/info, control
+payload, read_pattern, loopback, backpressure, discard_rx, halt/clear OUT/IN,
+periodic interrupt).
 
 **ESP32-C3 и ESP32-C6 не подходят для nyausb:** у них нет USB OTG
 (`SOC_USB_OTG_SUPPORTED` отсутствует в `soc_caps.h`), есть только
@@ -499,9 +506,10 @@ examples/            примеры приложений и плат
    CH32V307 — встроенный 10M Ethernet PHY; NCM — UsbNcm Host Device, DHCP
    от LAN, 1 МБ ~496 КБ/с; ECM — Raspberry Pi OS `cdc_ether`, DHCP,
    ping/DNS/HTTPS, 1 МБ ~234 КБ/с.)
-2. Подключить ESP32-S2 и прогнать `tests/hardware/esp32s2/conformance`
-   через `conformance_usb.py` (сборка бэкенда и conformance-прошивки уже
-   проходит); ESP32-C3/C6 не имеют USB OTG и для nyausb не подходят.
+2. ESP32-S2 проверен на LOLIN S2 Mini (`lolin_s2_mini`):
+   conformance-прошивка `tests/hardware/esp32s2/conformance` проходит
+   `conformance_usb.py` 9/9. ESP32-C3/C6 не имеют USB OTG (только
+   USB-Serial/JTAG) и для nyausb не подходят.
 3. Расширение матрицы плат и контроллеров (STM32F303/F401/F407,
    STM32WB55, AT32F403A, CY7C68013A, GR-SAKURA и др.).
 4. Убрать workaround `HAL_Delay(1)` в STM32F4 MSC: найти корректное
