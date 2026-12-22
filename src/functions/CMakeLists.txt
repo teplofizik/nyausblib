@@ -78,3 +78,12 @@ target_link_libraries(nyausb_ecm PUBLIC nyausb::core)
 target_compile_features(nyausb_ecm PUBLIC c_std_11)
 set_target_properties(nyausb_ecm PROPERTIES C_EXTENSIONS OFF OUTPUT_NAME nyausb_ecm)
 nyausb_enable_warnings(nyausb_ecm)
+
+add_library(nyausb_cmsis_dap STATIC
+    cmsis_dap/cmsis_dap.c
+)
+add_library(nyausb::cmsis_dap ALIAS nyausb_cmsis_dap)
+target_link_libraries(nyausb_cmsis_dap PUBLIC nyausb::core)
+target_compile_features(nyausb_cmsis_dap PUBLIC c_std_11)
+set_target_properties(nyausb_cmsis_dap PROPERTIES C_EXTENSIONS OFF OUTPUT_NAME nyausb_cmsis_dap)
+nyausb_enable_warnings(nyausb_cmsis_dap)

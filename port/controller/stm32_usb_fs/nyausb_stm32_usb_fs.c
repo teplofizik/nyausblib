@@ -93,14 +93,26 @@
 /* Register and PMA helpers                                                  */
 /* ------------------------------------------------------------------------- */
 
+static uint8_t pma_access_units(const nyausb_stm32_usb_fs_t *usb)
+{
+    return (usb->port.pma_access == 1u) ? 1u : 2u;
+}
+
 static uint16_t usb_rd(const nyausb_stm32_usb_fs_t *usb, uint32_t off)
 {
+    if (pma_access_units(usb) == 1u) {
+        return *(volatile uint16_t *)(usb->port.base + off);
+    }
     return (uint16_t)(*(volatile uint32_t *)(usb->port.base + off) & 0xFFFFu);
 }
 
 static void usb_wr(nyausb_stm32_usb_fs_t *usb, uint32_t off, uint16_t val)
 {
-    *(volatile uint32_t *)(usb->port.base + off) = (uint32_t)val;
+    if (pma_access_units(usb) == 1u) {
+        *(volatile uint16_t *)(usb->port.base + off) = val;
+    } else {
+        *(volatile uint32_t *)(usb->port.base + off) = (uint32_t)val;
+    }
 }
 
 static uintptr_t pma_ptr(const nyausb_stm32_usb_fs_t *usb, uint32_t off)
@@ -119,11 +131,44 @@ static uint32_t pma_rd32(const nyausb_stm32_usb_fs_t *usb, uint32_t off)
     return *(volatile uint32_t *)pma_ptr(usb, off);
 }
 
+/* Offset of a BTABLE descriptor field from the PMA base (CPU address). */
+static uint32_t ep_field_off(const nyausb_stm32_usb_fs_t *usb, uint8_t ep,
+                             uint8_t field)
+{
+    return ((uint32_t)ep * 8u + (uint32_t)field) *
+           (uint32_t)pma_access_units(usb);
+}
+
+static void ep_field_wr(const nyausb_stm32_usb_fs_t *usb, uint8_t ep,
+                        uint8_t field, uint16_t val)
+{
+    uint32_t off = ep_field_off(usb, ep, field);
+
+    if (pma_access_units(usb) == 1u) {
+        *(volatile uint16_t *)pma_ptr(usb, off) = val;
+    } else {
+        pma_wr32(usb, off, (uint32_t)val);
+    }
+}
+
+static uint16_t ep_field_rd(const nyausb_stm32_usb_fs_t *usb, uint8_t ep,
+                            uint8_t field)
+{
+    uint32_t off = ep_field_off(usb, ep, field);
+
+    if (pma_access_units(usb) == 1u) {
+        return *(volatile uint16_t *)pma_ptr(usb, off);
+    }
+    return (uint16_t)(pma_rd32(usb, off) & 0xFFFFu);
+}
+
 /* Copies len bytes between linear memory and PMA at address-field addr. */
 static void pma_write_data(const nyausb_stm32_usb_fs_t *usb, uint16_t addr,
                            const uint8_t *src, uint16_t len)
 {
-    uintptr_t base = pma_ptr(usb, (uint32_t)addr * 2u);
+    uint32_t bytes = (uint32_t)addr * (uint32_t)pma_access_units(usb);
+    uintptr_t base = pma_ptr(usb, bytes);
+    uint32_t stride = (uint32_t)pma_access_units(usb) * 2u;
     uint16_t words = (uint16_t)((len + 1u) >> 1);
     uint16_t i;
 
@@ -132,7 +177,7 @@ static void pma_write_data(const nyausb_stm32_usb_fs_t *usb, uint16_t addr,
         uint16_t hi = ((uint16_t)(i * 2u) + 1u < len)
                           ? src[(uint16_t)(i * 2u) + 1u]
                           : 0u;
-        *(volatile uint16_t *)(base + 4u * (uint32_t)i) =
+        *(volatile uint16_t *)(base + stride * (uint32_t)i) =
             (uint16_t)(lo | (uint16_t)(hi << 8));
     }
 }
@@ -140,12 +185,14 @@ static void pma_write_data(const nyausb_stm32_usb_fs_t *usb, uint16_t addr,
 static void pma_read_data(const nyausb_stm32_usb_fs_t *usb, uint16_t addr,
                           uint8_t *dst, uint16_t len)
 {
-    uintptr_t base = pma_ptr(usb, (uint32_t)addr * 2u);
+    uint32_t bytes = (uint32_t)addr * (uint32_t)pma_access_units(usb);
+    uintptr_t base = pma_ptr(usb, bytes);
+    uint32_t stride = (uint32_t)pma_access_units(usb) * 2u;
     uint16_t words = (uint16_t)((len + 1u) >> 1);
     uint16_t i;
 
     for (i = 0u; i < words; i++) {
-        uint16_t v = *(volatile uint16_t *)(base + 4u * (uint32_t)i);
+        uint16_t v = *(volatile uint16_t *)(base + stride * (uint32_t)i);
         uint16_t idx = (uint16_t)(i * 2u);
         dst[idx] = (uint8_t)(v & 0xFFu);
         if ((uint16_t)(idx + 1u) < len) {
@@ -154,32 +201,27 @@ static void pma_read_data(const nyausb_stm32_usb_fs_t *usb, uint16_t addr,
     }
 }
 
-static uint32_t ep_field_off(uint8_t ep, uint8_t field)
-{
-    return (uint32_t)((uint32_t)ep * 8u + (uint32_t)field) * 2u;
-}
-
 static void ep_set_tx_addr(const nyausb_stm32_usb_fs_t *usb, uint8_t ep,
                            uint16_t addr)
 {
-    pma_wr32(usb, ep_field_off(ep, 0u), (uint32_t)(addr & 0xFFFEu));
+    ep_field_wr(usb, ep, 0u, (uint16_t)(addr & 0xFFFEu));
 }
 
 static void ep_set_rx_addr(const nyausb_stm32_usb_fs_t *usb, uint8_t ep,
                            uint16_t addr)
 {
-    pma_wr32(usb, ep_field_off(ep, 4u), (uint32_t)(addr & 0xFFFEu));
+    ep_field_wr(usb, ep, 4u, (uint16_t)(addr & 0xFFFEu));
 }
 
 static void ep_set_tx_count(const nyausb_stm32_usb_fs_t *usb, uint8_t ep,
                             uint16_t count)
 {
-    pma_wr32(usb, ep_field_off(ep, 2u), (uint32_t)(count & 0x03FFu));
+    ep_field_wr(usb, ep, 2u, (uint16_t)(count & 0x03FFu));
 }
 
 static uint16_t ep_get_rx_count(const nyausb_stm32_usb_fs_t *usb, uint8_t ep)
 {
-    return (uint16_t)(pma_rd32(usb, ep_field_off(ep, 6u)) & 0x03FFu);
+    return (uint16_t)(ep_field_rd(usb, ep, 6u) & 0x03FFu);
 }
 
 /* Encodes the RX buffer size into COUNT_RX (BL_SIZE + NUM_BLOCK). */
@@ -204,7 +246,7 @@ static uint16_t rx_count_enc(uint16_t mps)
 static void ep_set_rx_count(const nyausb_stm32_usb_fs_t *usb, uint8_t ep,
                             uint16_t mps)
 {
-    pma_wr32(usb, ep_field_off(ep, 6u), (uint32_t)rx_count_enc(mps));
+    ep_field_wr(usb, ep, 6u, rx_count_enc(mps));
 }
 
 /* ------------------------------------------------------------------------- */

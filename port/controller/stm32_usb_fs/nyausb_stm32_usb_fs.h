@@ -31,7 +31,11 @@ typedef struct nyausb_stm32_usb_fs_port {
     void *ctx;
 
     uintptr_t base;        /* USB register block base (0x40005C00) */
-    uint16_t pma_size;     /* PMA capacity in PMA byte units (512) */
+    uint16_t pma_size;     /* PMA capacity in port address units (512/1024) */
+    /* 0 or 2: STM32F1-style PMA (2-byte units, 16-bit words at 4-byte
+     * stride); 1: STM32WB/L4-style byte-addressed packed 16-bit PMA.
+     * Also selects 16-bit (1) or 32-bit (2) USB register access. */
+    uint8_t pma_access;
 
     nyausb_status_t (*hw_init)(void *ctx);
     void (*hw_deinit)(void *ctx);

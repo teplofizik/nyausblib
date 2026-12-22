@@ -112,6 +112,7 @@ nyausb_backend_t nyausb_backend_stm32f1(void)
     port->ctx = NULL;
     port->base = (uintptr_t)STM32F1_USB_BASE;
     port->pma_size = (uint16_t)NYAUSB_STM32_USB_FS_PMA_SIZE;
+    port->pma_access = 2u;
     port->hw_init = stm32f1_hw_init;
     port->hw_deinit = stm32f1_hw_deinit;
     port->hw_connect = stm32f1_hw_connect;

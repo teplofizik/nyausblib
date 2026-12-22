@@ -77,6 +77,17 @@
   (Raspberry Pi OS, `cdc_ether`): `usb0` 192.168.1.224/24 по DHCP, ping
   шлюза/8.8.8.8, HTTPS, загрузка 1 МБ ~234 КБ/с (в Windows штатного драйвера
   ECM нет);
+- функция CMSIS-DAP (`nyausb::cmsis_dap`): CMSIS-DAP HID v1 (64-байтные
+  interrupt IN/OUT, vendor HID), команды DAP_Info/Connect/Transfer/
+  TransferBlock/SWJ/SWD/JTAG, транспорт SWD/JTAG через колбэки; host-тесты
+  `nyausb.cmsis_dap`; hardware smoke на ESP32-S3
+  (`tests/hardware/esp32s3/cmsis_dap`, `1209:000F`, serial `ESP32S3-DAP`,
+  SWD GPIO SWCLK=4/SWDIO=5/nRESET=6): HID-перечисление, DAP_Info/Connect/
+  SWJ_Clock/SWJ_Sequence/SWJ_Pins/Disconnect, реальное чтение цели по SWD
+  (DP IDCODE `0x2BA01477`, DP CTRL/STAT, AP IDR `0x24770011`, AP CSW); в
+  OpenOCD 0.12 (`interface/cmsis-dap.cfg` + `cmsis_dap_vid_pid 0x1209 0x000f`,
+  `transport select swd`) — подключение, halt/resume и чтение flash цели
+  (AT32F403A с прошивкой `AT32F403A-CDC`);
 - виртуальный бэкенд/хост и host-тесты логики на ПК;
 - conformance-девайс для проверки бэкендов/контроллеров и хост-скрипт для
   реального ПК;
@@ -102,11 +113,20 @@
 - общий контроллерный слой STM32 USB FS (`port/controller/stm32_usb_fs/`,
   PMA + BTABLE) и бэкенд STM32F1 (`port/soc/stm32f1/`): на STM32F103C8/CB
   conformance-набор проходит 9/9, CDC-эхо 13/64/100/300 байт работает;
+- бэкенд STM32WB55 (`port/soc/stm32wb55/`, тот же контроллерный слой в режиме
+  байтовой PMA 1024 Б и 16-битных регистров): USB 48 МГц от HSI48 + CRS без
+  зависимости от внешнего кварца; на STM32WB55 Black Pill conformance-набор
+  проходит 9/9, CDC-эхо 13/64/100/300 байт работает (4/4);
+- бэкенд AT32F403A (`port/soc/at32f403a/`, тот же слой STM32 USB FS в режиме
+  PMA 512 Б): USB 48 МГц от внутреннего HICK + ACC без зависимости от кварца,
+  PA11/PA12 MUX, D+ pull-up через `USB->cfg.puo`; на AT32F403ACGU7 Black Pill
+  conformance-набор проходит 9/9, CDC-эхо 13/64/100/300 байт — 4/4 (прошивка
+  через встроенный USB DFU);
 - общий контроллерный слой WCH USBFS (`port/controller/wch_usbfs/`) и бэкенд
   CH32V307 (`port/soc/wch32v307/`): на CH32V307 conformance-набор проходит
   9/9, CDC-эхо 13/64/100/300 байт работает;
 - аппаратные бэкенды ESP32-S3, ESP32-S2 (проверен на S2 Mini), STM32F4,
-  AVR, STM32F1, WCH32V307 реализованы; на ESP32-S3/STM32F411/CH32V307 и
+  AVR, STM32F1, STM32WB55, AT32F403A, WCH32V307 реализованы; на ESP32-S3/STM32F411/CH32V307 и
   Raspberry Pi проверены функции CDC-ACM, HID, MSC, MIDI, AVRISP, Audio UAC1,
   RNDIS, CDC-NCM и CDC-ECM; ISO-эндпоинты в DWC2 поддерживаются.
 
@@ -129,6 +149,7 @@
 - [RNDIS](docs/functions/rndis.md)
 - [CDC-NCM](docs/functions/ncm.md)
 - [CDC-ECM](docs/functions/ecm.md)
+- [CMSIS-DAP](docs/functions/cmsis_dap.md)
 
 ## Сборка и тесты на ПК
 
@@ -181,6 +202,7 @@ target_link_libraries(app PRIVATE
 | `nyausb::rndis` | Функция RNDIS (USB Ethernet-адаптер) |
 | `nyausb::ncm` | Функция CDC-NCM (USB Ethernet-адаптер, NTB16) |
 | `nyausb::ecm` | Функция CDC-ECM (USB Ethernet-адаптер) |
+| `nyausb::cmsis_dap` | Функция CMSIS-DAP (отладочный пробник SWD/JTAG, HID v1) |
 | `nyausb::test_support` | Виртуальный бэкенд, хост и тестовая функция (только для host-тестов) |
 | `nyausb::conformance_device` | Vendor-функция для проверки бэкенда/контроллера (тестовые прошивки и host-тесты) |
 
@@ -207,19 +229,21 @@ definitions или собственным заголовком через CMake-
 ```text
 include/nyausb/      публичные заголовки: устройство, функции, бэкенд, ROM, контроль
 src/core/            переносимое ядро устройства
-src/functions/       переносимые USB-функции (cdc_acm, hid, msc, midi, avrisp, audio, rndis, ncm, ecm)
-tests/host/          тесты логики на ПК (nyausb.host, nyausb.cdc_acm, nyausb.conformance, nyausb.hid, nyausb.msc, nyausb.midi, nyausb.avrisp, nyausb.audio, nyausb.rndis, nyausb.ncm, nyausb.ecm)
+src/functions/       переносимые USB-функции (cdc_acm, hid, msc, midi, avrisp, audio, rndis, ncm, ecm, cmsis_dap)
+tests/host/          тесты логики на ПК (nyausb.host, nyausb.cdc_acm, nyausb.conformance, nyausb.hid, nyausb.msc, nyausb.midi, nyausb.avrisp, nyausb.audio, nyausb.rndis, nyausb.ncm, nyausb.ecm, nyausb.cmsis_dap)
 tests/host/support/  mock_backend, vhost, тестовая vendor-функция
 tests/conformance/   conformance_device.[ch] для проверки бэкендов
-tests/hardware/      прошивки: esp32s2/, esp32s3/, stm32f4/, stm32f1/, avr/, wch32v307/ (conformance, cdc_acm, esp32s3/hid, esp32s3/audio, stm32f4/audio)
+tests/hardware/      прошивки: esp32s2/, esp32s3/, stm32f4/, stm32f1/, stm32wb55/, at32f403a/, avr/, wch32v307/ (conformance, cdc_acm, esp32s3/hid, esp32s3/audio, esp32s3/cmsis_dap, stm32f4/audio)
 port/controller/dwc2/ общий контроллерный слой Synopsys DWC2 (slave, без DMA)
 port/controller/avr_usb/ контроллерный слой AVR USB (single-bank, polling FIFO)
-port/controller/stm32_usb_fs/ контроллерный слой STM32 USB FS (PMA + BTABLE)
+port/controller/stm32_usb_fs/ контроллерный слой STM32 USB FS (PMA + BTABLE, режимы F1 и WB)
 port/controller/wch_usbfs/ контроллерный слой WCH USBFS (UEPn_DMA + SRAM-буферы, whole-transfer IN/OUT)
 port/soc/esp32s2/    SoC-обвязка ESP32-S2 (DWC2, internal PHY)
 port/soc/esp32s3/    SoC-обвязка ESP32-S3
 port/soc/stm32f4/    SoC-обвязка STM32F4 (CMSIS, OTG FS)
 port/soc/stm32f1/    SoC-обвязка STM32F1 (USB FS, PA11/PA12, NVIC)
+port/soc/stm32wb55/  SoC-обвязка STM32WB55 (HSI48 + CRS, VDDUSB, DPPU, PA11/PA12 AF10)
+port/soc/at32f403a/  SoC-обвязка AT32F403A (HICK 48 МГц + ACC, PA11/PA12 MUX, D+ pull-up через cfg.puo)
 port/soc/atmega32u4/ SoC-обвязка ATmega32U4 (PLL 48 МГц, USB_GEN/USB_COM)
 port/soc/wch32v307/  SoC-обвязка CH32V307 (WCH USBFS, RCC, PFIC/NVIC)
 tools/host/          conformance_usb.py (pyusb), cdc_echo.py (pyserial), hid_smoke.py (Windows HID API)
@@ -383,6 +407,64 @@ AVR-таргета). После смены прошивки на Blue Pill ап�
 сбросом порта (`USBDEVFS_RESET`, ioctl `0x5514`) — ядро пишет `device
 firmware changed` и заново читает дескрипторы.
 
+### STM32WB55 (Black Pill, USB FS device)
+
+```sh
+cmake -S tests/hardware/stm32wb55/conformance -B build-stm32wb55 -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE=$PWD/tests/hardware/stm32wb55/cmake/gcc-arm-none-eabi.cmake \
+  -DSTM32WB_CUBE_DIR=<path-to-cmsis_device_wb-or-STM32CubeWB>
+cmake --build build-stm32wb55
+st-flash write build-stm32wb55/nyausb_stm32wb55_conformance.bin 0x08000000
+openocd -f interface/stlink.cfg -f target/stm32wbx.cfg \
+  -c "init; reset run; exit"
+```
+
+`STM32WB_CUBE_DIR` указывает либо на репозиторий `cmsis_device_wb`
+(`Include/stm32wb55xx.h`, `Source/Templates/...`, `CMSIS/Include/core_cm4.h`),
+либо на корень `STM32CubeWB` (тогда путь к CMSIS-ядру ищется в
+`Drivers/CMSIS/Include`). Бэкенд `port/soc/stm32wb55/` тактирует USB от
+**HSI48 + CRS** (подстройка по USB SOF), поэтому номинал внешнего кварца не
+нужен; SYSCLK в тестовых прошивках — HSI16. `st-flash --reset` на плате без
+NRST не сбрасывает — после записи используется `openocd ... -c "init; reset
+run; exit"` (цель `stm32wbx.cfg`).
+
+На STM32WB55 Black Pill conformance-прошивка (`tests/hardware/stm32wb55/conformance`,
+`1209:0002`, `STM32WB55-CONF`) проходит `tools/host/conformance_usb.py` 9/9,
+CDC-прошивка (`tests/hardware/stm32wb55/cdc_acm`, `1209:0001`,
+`STM32WB55-CDC`) — `tools/host/cdc_echo.py` 4/4 (13/64/100/300 байт).
+На проверенной плате SRAM2 (`0x20030000–0x2003FFFF`) недоступна (bus fault),
+поэтому линкер-скрипты используют SRAM1 192 КБ и стек на `0x20030000`.
+Для `pyusb` на Windows нужна x64-версия `libusb-1.0.dll`.
+
+### AT32F403ACGU7 (Black Pill, USB FS device, DFU)
+
+```sh
+cmake -S tests/hardware/at32f403a/conformance -B build-at32f403a -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE=$PWD/tests/hardware/at32f403a/cmake/gcc-arm-none-eabi.cmake \
+  -DAT32_CUBE_DIR=<path-to-AT32F403A_407_Firmware_Library>
+cmake --build build-at32f403a
+```
+
+Прошивка — через встроенный **USB DFU** загрузчик AT32 (ST-Link не нужен):
+зажать BOOT0/KEY при сбросе, устройство определяется как `2e3c:df11`
+(для Windows один раз ставится WinUSB-драйвер через Zadig), затем:
+
+```sh
+dfu-util -d 2e3c:df11 -a 0 -s 0x08000000:leave \
+  -D build-at32f403a/nyausb_at32f403a_conformance.bin
+```
+
+Бэкенд `port/soc/at32f403a/` использует внутренний HICK 48 МГц + ACC (внешний
+кварц не нужен) и переиспользует контроллерный слой `stm32_usb_fs` в режиме
+`pma_access=2` (PMA 512 Б, база `0x40005C00`). `AT32_CUBE_DIR` указывает на
+корень `AT32F403A_407_Firmware_Library` (`libraries/cmsis/cm4` и
+`libraries/drivers/inc`); минимальный `at32f403a_407_conf.h` лежит в
+`tests/hardware/at32f403a/inc/`. Conformance-прошивка (`1209:0002`,
+`AT32F403A-CONF`) проходит `tools/host/conformance_usb.py` 9/9, CDC-прошивка
+(`tests/hardware/at32f403a/cdc_acm`, `1209:0001`, `AT32F403A-CDC`) —
+`tools/host/cdc_echo.py` 4/4 (13/64/100/300 байт). Подробности —
+в `tests/hardware/at32f403a/README.md` и [docs/porting.md](docs/porting.md).
+
 ### WCH32V307 (CH32V307VCT6, USBFS device)
 
 ```sh
@@ -525,7 +607,7 @@ examples/            примеры приложений и плат
    ESP32-C3/C6 не имеют USB OTG (только USB-Serial/JTAG) и для nyausb не
    подходят.
 3. Расширение матрицы плат и контроллеров (STM32F303/F401/F407,
-   STM32WB55, AT32F403A, CY7C68013A, GR-SAKURA и др.).
+   AT32F403A, CY7C68013A, GR-SAKURA и др.).
 4. Убрать workaround `HAL_Delay(1)` в STM32F4 MSC: найти корректное
    исправление первопричины в DWC2/STM32F4-бэкенде (с проверкой на STM32F4
    и ESP32-S3).

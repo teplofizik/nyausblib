@@ -441,6 +441,45 @@ SoC-обвязка: `port/soc/stm32f1/nyausb_backend_stm32f1.[ch]`.
   CDC-прошивка `tests/hardware/stm32f1/cdc_acm` (`1209:0001`,
   `STM32F1-CDC`) проходит `tools/host/cdc_echo.py` 4/4 (13/64/100/300 байт).
 
+### STM32WB55 (USB FS device, PMA 1024 Б) — реализовано
+
+Контроллерный слой: общий `port/controller/stm32_usb_fs/nyausb_stm32_usb_fs.[ch]`
+(режим `pma_access = 1`). SoC-обвязка:
+`port/soc/stm32wb55/nyausb_backend_stm32wb55.[ch]`. Прошивки:
+`tests/hardware/stm32wb55/conformance` и `tests/hardware/stm32wb55/cdc_acm`.
+
+- Контроллер FSDEV с базой `0x40006800` и PMA `0x40006C00`: **1024 байта**,
+  байтовая адресация (`PMA_ACCESS = 1` в ST HAL). BTABLE — 8 байт на
+  endpoint (поля `ADDR_TX/COUNT_TX/ADDR_RX/COUNT_RX` — 16-битные, упакованы
+  подряд, таблица `0x00..0x3F`), PMA и регистры USB доступны 16-битными
+  обращениями. В общем слое это задаётся `port.pma_access = 1`; для STM32F1
+  остаётся `pma_access = 2` (адрес в единицах 2 байт, 16-битные слова с шагом
+  4 байта, 32-битные обращения к регистрам, PMA 512 Б).
+- SoC-обвязка не зависит от внешнего кварца: HSI48 (`RCC_CRRCR.HSI48ON/RDY`)
+  и CRS с синхронизацией от USB SOF (`CLK48SEL = HSI48`, `RELOAD = 47999`,
+  `FELIM = 0x22`); `PWR->CR2.USV` (VDDUSB); `GPIOA` clock, PA11/PA12 — AF10
+  push-pull very high speed; подключение через `USB_BCDR.DPPU`; NVIC
+  `USB_LP_IRQn`/`USB_HP_IRQn` вызывают `nyausb_stm32_usb_fs_isr()`.
+  Критические секции — сохранение/восстановление PRIMASK.
+- Тестовые прошивки переводят SYSCLK на HSI16 (`RCC->CR` HSION → `CFGR` SW=HSI)
+  и используют линкер-скрипт `STM32WB55_FLASH.ld` (flash 512K, RAM — SRAM1
+  192K, стек на `0x20030000`). На проверенной Black Pill **SRAM2**
+  (`0x20030000–0x2003FFFF`) не отвечает (bus fault) — вершина стека на
+  `0x20040000` приводила к HardFault в `__libc_init_array`.
+- Сборка: CMake + `arm-none-eabi-gcc`; `STM32WB_CUBE_DIR` указывает на
+  `cmsis_device_wb` (`Include/`, `Source/Templates/gcc/startup_stm32wb55xx_cm4.s`,
+  `Source/Templates/system_stm32wbxx.c`, `CMSIS/Include/core_cm4.h`) или на
+  корень `STM32CubeWB`. Прошивка: `st-flash write <bin> 0x08000000`; без NRST
+  сброс через `openocd -f interface/stlink.cfg -f target/stm32wbx.cfg -c
+  "init; reset run; exit"`.
+- Проверено на STM32WB55 Black Pill: conformance-устройство `1209:0002`
+  (`STM32WB55-CONF`) проходит `tools/host/conformance_usb.py` 9/9;
+  CDC-прошивка `tests/hardware/stm32wb55/cdc_acm` (`1209:0001`,
+  `STM32WB55-CDC`) проходит `tools/host/cdc_echo.py` 4/4 (13/64/100/300 байт).
+- Для `conformance_usb.py` на Windows потребовались `pyusb`, x64-битная
+  `libusb-1.0.dll` и драйвер WinUSB (libwdi) для vendor-интерфейса; для
+  `cdc_echo.py` — `pyserial` (пакет `serial` 0.0.97 на это место не годится).
+
 ### AVR (ATmega32U4) — реализовано (Arduino Pro Micro 16 МГц)
 
 Контроллерный слой: `port/controller/avr_usb/nyausb_avr_usb.[ch]`.
@@ -482,6 +521,44 @@ SoC-обвязка: `port/soc/atmega32u4/nyausb_backend_atmega32u4.[ch]`.
   по SOF. Переход в загрузчик по 1200 bps touch проверен на CDC-прошивке,
   через vendor-запрос `0x0A` — на conformance-прошивке.
 - ISO на AVR не поддерживается (как и в остальных текущих бэкендах).
+
+### AT32F403A (AT32F403ACGU7, USB FS device) — реализовано
+
+Контроллерный слой: общий `port/controller/stm32_usb_fs/nyausb_stm32_usb_fs.[ch]`
+в режиме `pma_access = 2` (регистрово совместим с STM32F1 FSDEV: 32-битные
+регистры с шагом 4, PMA 512 Б по адресу `base + 0x400 = 0x40006000`, адреса
+буферов в 2-байтовых единицах, half-word с шагом 4, BTABLE — 8 байт на
+endpoint). SoC-обвязка: `port/soc/at32f403a/nyausb_backend_at32f403a.[ch]`.
+Прошивки: `tests/hardware/at32f403a/{conformance,cdc_acm}`.
+
+- Тактирование USB не зависит от внешнего кварца: внутренний HICK в режиме
+  48 МГц (`CRM->misc1.hickdiv = 1`, `misc3.hick_to_sclk = 1`,
+  `misc3.hick_to_usb = 1`) с подстройкой ACC (`ACC->c1/c2/c3 =
+  7980/8000/8020`, `ctrl1.entrim/calon`). Включены часы GPIOA/IOMUX/ACC/USB.
+- PA11/PA12 настраиваются как MUX push-pull с усиленным драйвером
+  (`GPIOA->cfghr`, nibble `0x9`); USB FS на AT32F403A использует их без
+  remap. Подключение: `USB->cfg.puo = 0` (полярность инверсная: 0 = pull-up
+  включён) и `USB->ctrl.disusb = 0`; отключение — `puo = 1`, `disusb = 1`.
+  Прерывания: `USBFS_L_CAN1_RX0_IRQn = 20` / `USBFS_H_CAN1_TX_IRQn = 19`,
+  векторы `USBFS_L_CAN1_RX0_IRQHandler` / `USBFS_H_CAN1_TX_IRQHandler`.
+- Сборка: CMake + `arm-none-eabi-gcc`; `AT32_CUBE_DIR` указывает на корень
+  `AT32F403A_407_Firmware_Library` (нужны `libraries/cmsis/cm4` и
+  `libraries/drivers/inc`; драйверы Artery `.c` не компилируются). В
+  `tests/hardware/at32f403a/inc/` лежит минимальный `at32f403a_407_conf.h`
+  (`HICK_VALUE`/`HEXT_VALUE`, подключение заголовков периферии). Линкер —
+  `AT32F403AxC_FLASH.ld` из SDK (256K flash / 96K RAM).
+- Прошивка: встроенный USB DFU AT32. Вход — удержание BOOT0/KEY при
+  сбросе/подаче питания; устройство определяется как `2e3c:df11` («AT32
+  Bootloader DFU»). На Windows один раз нужен WinUSB-драйвер (Zadig). Заливка:
+  `dfu-util -d 2e3c:df11 -a 0 -s 0x08000000:leave -D <bin>` (alt 0 —
+  Internal Flash; alt 1 — Option Byte, его не трогать). После `:leave`
+  устройство перечисляется как `1209:0002` / `1209:0001`.
+- Проверено на AT32F403ACGU7 Black Pill: conformance-устройство `1209:0002`
+  (`AT32F403A-CONF`) проходит `tools/host/conformance_usb.py` 9/9;
+  CDC-прошивка `tests/hardware/at32f403a/cdc_acm` (`1209:0001`,
+  `AT32F403A-CDC`) проходит `tools/host/cdc_echo.py` 4/4 (13/64/100/300 байт).
+- Для `conformance_usb.py` на Windows нужна x64-битная `libusb-1.0.dll`;
+  для DFU-устройства `2e3c:df11` — WinUSB через Zadig.
 
 ### WCH32V307 (WCH USBFS device) — реализовано
 

@@ -99,3 +99,13 @@ target_link_libraries(nyausb_ecm_tests PRIVATE nyausb::test_support nyausb::ecm 
 set_target_properties(nyausb_ecm_tests PROPERTIES C_EXTENSIONS OFF)
 nyausb_enable_warnings(nyausb_ecm_tests)
 add_test(NAME nyausb.ecm COMMAND nyausb_ecm_tests)
+
+add_executable(nyausb_cmsis_dap_tests test_cmsis_dap.c)
+target_link_libraries(nyausb_cmsis_dap_tests PRIVATE
+    nyausb::test_support
+    nyausb::cmsis_dap
+    nyausb::core
+)
+set_target_properties(nyausb_cmsis_dap_tests PROPERTIES C_EXTENSIONS OFF)
+nyausb_enable_warnings(nyausb_cmsis_dap_tests)
+add_test(NAME nyausb.cmsis_dap COMMAND nyausb_cmsis_dap_tests)
