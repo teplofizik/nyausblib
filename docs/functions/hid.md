@@ -192,3 +192,9 @@ Raspberry Pi через `/dev/hidraw0` — `HID TEST PASS`.
 HID на STM32F1 (`tests/hardware/stm32f1/hid`, `1209:0004`, serial
 `STM32F1-HID`, сборка text 15256, data 24, bss 4948) проверен на Raspberry Pi
 через `/dev/hidraw0` — `HID TEST PASS`.
+
+HID на AVR/ATmega32U4 (`tests/hardware/avr/hid`, `1209:0004`, serial
+`ATmega32U4-HID`, сборка text 16876, data 76, bss 601 → 677 Б RAM) проверен
+на Windows через `tools/host/hid_smoke.py` (0 ошибок) и на Raspberry Pi
+через `/dev/hidraw0` (`HID TEST PASS`). HID-буферы уменьшены до 8 байт;
+строки и report descriptor находятся в PROGMEM.

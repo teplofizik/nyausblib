@@ -789,8 +789,9 @@ docs/               архитектура, ADR, портирование, фу�
    OUT→IN через Windows HID API (`tools/host/hid_smoke.py`) — 0 ошибок.
    Также hardware smoke на CH32V307 (`tests/hardware/wch32v307/hid`,
    `1209:0004`, Raspberry Pi): `hidraw`, feature GET/SET (9-байтный буфер с
-   report ID 0) и эхо OUT→IN. На ESP32-S3, STM32F4 и STM32F1 те же проверки
-   `hidraw` также пройдены на Raspberry Pi. Описание — в
+   report ID 0) и эхо OUT→IN. На ESP32-S3, STM32F4, STM32F1 и AVR
+   (`tests/hardware/avr/hid`, `1209:0004`) те же проверки `hidraw` прошли на
+   Raspberry Pi; AVR HID также проверен Windows `hid_smoke.py`. Описание — в
    [docs/functions/hid.md](functions/hid.md).
 
    **MSC (выполнено, host-тесты + hardware):** `src/functions/msc/msc.c`,
@@ -803,11 +804,13 @@ docs/               архитектура, ADR, портирование, фу�
    Host-тесты `nyausb.msc` (4 сценария). Hardware smoke на CH32V307
    (`tests/hardware/wch32v307/msc`, `1209:0005`), ESP32-S3
    (`tests/hardware/esp32s3/msc`, `1209:0005`), STM32F4
-   (`tests/hardware/stm32f4/msc`, `1209:0005`) и STM32F1
-   (`tests/hardware/stm32f1/msc`, `1209:0005`), Raspberry Pi:
-   `usb-storage`, `/dev/sda`, RAM-диск 16×512 — чтение/запись секторов
-   (STM32F4 MSC — с `HAL_Delay(1)` в главном цикле; STM32F1 — без задержки).
-   Описание — в [docs/functions/msc.md](functions/msc.md).
+   (`tests/hardware/stm32f4/msc`, `1209:0005`), STM32F1
+   (`tests/hardware/stm32f1/msc`, `1209:0005`) и AVR на ATmega32U4
+   (`tests/hardware/avr/msc`, `1209:0005`; 16×512 с детерминированным
+   паттерном и кэшем одного сектора), Raspberry Pi: `usb-storage`,
+   `/dev/sda`, RAM-диск 16×512 — чтение/запись секторов (STM32F4 MSC — с
+   `HAL_Delay(1)` в главном цикле; STM32F1 и AVR — без задержки). Описание —
+   в [docs/functions/msc.md](functions/msc.md).
 
    **MIDI (выполнено, host-тесты + hardware):** `src/functions/midi/midi.c`,
    `include/nyausb/midi.h`. USB MIDI 1.0 (class 0x01, subclass 0x03):
@@ -816,8 +819,9 @@ docs/               архитектура, ADR, портирование, фу�
    `nyausb.midi` (2 сценария). Hardware smoke на CH32V307
    (`tests/hardware/wch32v307/midi`, `1209:0006`), ESP32-S3
    (`tests/hardware/esp32s3/midi`, `1209:0006`), STM32F4
-   (`tests/hardware/stm32f4/midi`, `1209:0006`) и STM32F1
-   (`tests/hardware/stm32f1/midi`, `1209:0006`), Raspberry Pi:
+   (`tests/hardware/stm32f4/midi`, `1209:0006`), STM32F1
+   (`tests/hardware/stm32f1/midi`, `1209:0006`) и AVR
+   (`tests/hardware/avr/midi`, `1209:0006`), Raspberry Pi:
    `snd-usb-audio`, `amidi`, эхо MIDI-событий; на ESP32-S3 также проверено
    через Windows `winmm`. Описание — в
    [docs/functions/midi.md](functions/midi.md).
@@ -835,11 +839,12 @@ docs/               архитектура, ADR, портирование, фу�
    (4 сценария). Hardware smoke на CH32V307
    (`tests/hardware/wch32v307/avrisp`, `1209:0007`), ESP32-S3
    (`tests/hardware/esp32s3/avrisp`, `1209:0007`), STM32F4
-   (`tests/hardware/stm32f4/avrisp`, `1209:0007`) и STM32F1
-   (`tests/hardware/stm32f1/avrisp`, `1209:0007`), Raspberry Pi: `pyusb`
-   V2-тест с встроенным эмулятором AVR-таргета (flash/EEPROM, signature
-   `1E 95 0F`, erase, ZLP, SPI_MULTI). Описание — в
-   [docs/functions/avrisp.md](functions/avrisp.md).
+   (`tests/hardware/stm32f4/avrisp`, `1209:0007`), STM32F1
+   (`tests/hardware/stm32f1/avrisp`, `1209:0007`) и AVR
+   (`tests/hardware/avr/avrisp`, `1209:0007`; компактный эмулятор flash
+   64 Б / EEPROM 8 Б), Raspberry Pi: `pyusb` V2-тест с встроенным
+   эмулятором AVR-таргета (flash/EEPROM, signature `1E 95 0F`, erase, ZLP,
+   SPI_MULTI). Описание — в [docs/functions/avrisp.md](functions/avrisp.md).
 
    **Audio UAC1 (выполнено, host-тесты + hardware):** `src/functions/audio/audio.c`,
    `include/nyausb/audio.h`. AudioControl interface (header, Input/Output
@@ -950,7 +955,12 @@ docs/               архитектура, ADR, портирование, фу�
    прошивка через Caterina/avrdude скриптом `tests/hardware/avr/upload.py`).
    Для AVR добавлен `nyausb_rom_progmem()` (flash через `PROGMEM`).
    Проверено: OUT NAK-backpressure (банк держится занятым до следующего
-   `ep_read`), ZLP, halt/clear, SOF/interrupt IN.
+   `ep_read`), ZLP, halt/clear, SOF/interrupt IN. На ATmega32U4 также
+   проверены smoke-прошивки `tests/hardware/avr/{hid,msc,midi,avrisp}`
+   (`1209:0004`..`1209:0007`): RAM 677/1309/902/1344 Б; использованы
+   `NYAUSB_AVR_USB_MAX_EPS=2` и `NYAUSB_AVR_USB_EVENT_QUEUE_SIZE=8`. После
+   заливки не-CDC прошивки вход в Caterina возможен только двойным быстрым
+   сбросом (RESET дважды / RST→GND дважды).
 7. **Бэкенд STM32F1 (USB FS device, PMA + BTABLE) (реализован; 9/9, CDC 4/4).**
    Контроллерный слой `port/controller/stm32_usb_fs/` (raw-регистры,
    EP0 control 64, EP1..EP7 bulk/interrupt, 512-байтная PMA с BTABLE в

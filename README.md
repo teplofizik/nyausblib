@@ -17,31 +17,35 @@
   report descriptor из ROM, class-запросы, `GET_REPORT`/`SET_REPORT`;
   host-тесты `nyausb.hid`; hardware smoke на ESP32-S3 (`1209:0004`),
   CH32V307 (`tests/hardware/wch32v307/hid`, `1209:0004`), STM32F4
-  (`tests/hardware/stm32f4/hid`, `1209:0004`) и STM32F1
-  (`tests/hardware/stm32f1/hid`, `1209:0004`), Raspberry Pi: `hidraw`,
-  feature GET/SET и эхо OUT→IN;
+  (`tests/hardware/stm32f4/hid`, `1209:0004`), STM32F1
+  (`tests/hardware/stm32f1/hid`, `1209:0004`) и AVR/ATmega32U4
+  (`tests/hardware/avr/hid`, `1209:0004`), Raspberry Pi: `hidraw`,
+  feature GET/SET и эхо OUT→IN (AVR HID также проверен на Windows);
 - функция MSC (`nyausb::msc`): Bulk-Only Transport + SCSI-подмножество для
   блочного устройства (INQUIRY, READ/WRITE(10), READ CAPACITY, REQUEST SENSE,
   MODE SENSE, TEST UNIT READY и др.), host-тесты `nyausb.msc`; hardware
   smoke на CH32V307 (`tests/hardware/wch32v307/msc`, `1209:0005`),
   ESP32-S3 (`tests/hardware/esp32s3/msc`, `1209:0005`), STM32F4
-  (`tests/hardware/stm32f4/msc`, `1209:0005`) и STM32F1
-  (`tests/hardware/stm32f1/msc`, `1209:0005`), Raspberry Pi: `usb-storage`,
+  (`tests/hardware/stm32f4/msc`, `1209:0005`), STM32F1
+  (`tests/hardware/stm32f1/msc`, `1209:0005`) и AVR/ATmega32U4
+  (`tests/hardware/avr/msc`, `1209:0005`), Raspberry Pi: `usb-storage`,
   RAM-диск 16×512, чтение/запись секторов;
 - функция MIDI (`nyausb::midi`): USB MIDI 1.0 bulk IN/OUT, USB-MIDI event
   packets, host-тесты `nyausb.midi`; hardware smoke на CH32V307
   (`tests/hardware/wch32v307/midi`, `1209:0006`), ESP32-S3
   (`tests/hardware/esp32s3/midi`, `1209:0006`), STM32F4
-  (`tests/hardware/stm32f4/midi`, `1209:0006`) и STM32F1
-  (`tests/hardware/stm32f1/midi`, `1209:0006`), Raspberry Pi:
-  `snd-usb-audio`, `amidi`, эхо событий (на ESP32-S3 также Windows `winmm`);
+  (`tests/hardware/stm32f4/midi`, `1209:0006`), STM32F1
+  (`tests/hardware/stm32f1/midi`, `1209:0006`) и AVR/ATmega32U4
+  (`tests/hardware/avr/midi`, `1209:0006`), Raspberry Pi: `snd-usb-audio`,
+  `amidi`, эхо событий (на ESP32-S3 также Windows `winmm`);
 - функция AVRISP mkII (`nyausb::avrisp`): V2 protocol поверх bulk IN/OUT
   (sign-on, параметры, программирование/чтение flash и EEPROM, fuse/lock,
   signature/osccal, chip erase, SPI multi), host-тесты `nyausb.avrisp`;
   hardware smoke на CH32V307 (`tests/hardware/wch32v307/avrisp`, `1209:0007`),
   ESP32-S3 (`tests/hardware/esp32s3/avrisp`, `1209:0007`), STM32F4
-  (`tests/hardware/stm32f4/avrisp`, `1209:0007`) и STM32F1
-  (`tests/hardware/stm32f1/avrisp`, `1209:0007`), Raspberry Pi: `pyusb`
+  (`tests/hardware/stm32f4/avrisp`, `1209:0007`), STM32F1
+  (`tests/hardware/stm32f1/avrisp`, `1209:0007`) и AVR/ATmega32U4
+  (`tests/hardware/avr/avrisp`, `1209:0007`), Raspberry Pi: `pyusb`
   V2-тест с эмулятором AVR-таргета;
 - функция Audio UAC1 (`nyausb::audio`): AudioControl + AudioStreaming
   интерфейсы, ISO OUT playback и ISO IN capture (PCM 16 бит, 44.1/48 кГц),
@@ -410,6 +414,23 @@ Conformance-прошивка (`tests/hardware/avr/conformance`, `1209:0002`,
 Вход в загрузчик доступен также через необязательный
 `nyausb_atmega32u4_arm_bootloader_reset()` из callback-а CDC.
 
+Донглы новых функций (`tests/hardware/avr/{hid,msc,midi,avrisp}`,
+`1209:0004`..`1209:0007`, serial `ATmega32U4-*`) собраны под ограничения
+ATmega32U4 (2.5 КБ RAM / 28 КБ flash): 2 эндпоинта
+(`NYAUSB_AVR_USB_MAX_EPS=2`), очередь событий 8, строки и дескрипторы в
+PROGMEM; HID-буферы 8 Б, MSC — 16×512 с детерминированным паттерном и кэшем
+одного сектора, AVRISP — эмулятор flash 64 Б / EEPROM 8 Б. Занятая RAM:
+HID 677 Б, MSC 1309 Б, MIDI 902 Б, AVRISP 1344 Б. Все четыре проверены:
+HID — Windows `hid_smoke.py` и RPi `hidraw`; MSC/MIDI/AVRISP — на RPi
+(`usb-storage` `/dev/sda`, `amidi`, `pyusb` V2-тест). Для AVR MSC Linux
+пишет 4-КиБ страницу (8 секторов), поэтому проверка записи/чтения идёт по
+последнему сектору страницы (15 и 7). Прошивка через Caterina: для
+CDC/conformance работает 1200 bps touch (`upload.py`), но после заливки
+HID/MSC/MIDI/AVRISP нужен **двойной быстрый сброс** (RESET дважды или
+RST→GND дважды), иначе Pro Micro сразу запускает приложение; `avrdude
+-c avr109 -p atmega32u4 -P /dev/ttyACM0 -b 57600 -D -U flash:w:<hex>:i`
+установлен и на RPi (7.1).
+
 Подробности по бэкендам, раскладке FIFO и ограничениям — в
 [docs/porting.md](docs/porting.md).
 
@@ -442,14 +463,16 @@ examples/            примеры приложений и плат
 
 ## Ближайшие шаги
 
-1. Пакетная hardware-проверка HID, MSC, MIDI и AVRISP на оставшейся плате
-   AVR: на CH32V307, ESP32-S3, STM32F4 и STM32F1 все четыре проверены на
-   Raspberry Pi — HID (`hidraw`), MSC (`usb-storage`, RAM-диск), MIDI
-   (`amidi`), AVRISP (`pyusb`, эмулятор AVR-таргета); на ESP32-S3 HID также
-   проверен через Windows HID API, MIDI — через Windows `winmm`. (RNDIS,
-   CDC-NCM и CDC-ECM проверены: ESP32-S3 — Wi-Fi STA + NAPT,
-   DHCP/ICMP/DNS/HTTP; CH32V307 — встроенный 10M Ethernet PHY; NCM — UsbNcm
-   Host Device, DHCP от LAN, 1 МБ ~496 КБ/с; ECM — Raspberry Pi OS
-   `cdc_ether`, DHCP, ping/DNS/HTTPS, 1 МБ ~234 КБ/с.)
+1. Матрица HID, MSC, MIDI и AVRISP на доступных платах закрыта: CH32V307,
+   ESP32-S3, STM32F4, STM32F1 и AVR (ATmega32U4) — все четыре проверены на
+   Raspberry Pi (HID на ESP32-S3 также Windows HID API, MIDI на ESP32-S3 —
+   Windows `winmm`, HID на AVR — Windows HID API). (RNDIS, CDC-NCM и
+   CDC-ECM проверены: ESP32-S3 — Wi-Fi STA + NAPT, DHCP/ICMP/DNS/HTTP;
+   CH32V307 — встроенный 10M Ethernet PHY; NCM — UsbNcm Host Device, DHCP
+   от LAN, 1 МБ ~496 КБ/с; ECM — Raspberry Pi OS `cdc_ether`, DHCP,
+   ping/DNS/HTTPS, 1 МБ ~234 КБ/с.)
 2. Расширение матрицы плат и контроллеров (ESP32-S2/C3/C6, STM32F303/F401/F407,
    STM32WB55, AT32F403A, CY7C68013A, GR-SAKURA и др.).
+3. Убрать workaround `HAL_Delay(1)` в STM32F4 MSC: найти корректное
+   исправление первопричины в DWC2/STM32F4-бэкенде (с проверкой на STM32F4
+   и ESP32-S3).

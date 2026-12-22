@@ -111,14 +111,24 @@ bulk OUT до конца команды. SCSI-подмножество: `TEST UN
   - `tests/hardware/stm32f1/msc` (`1209:0005`, product `nyausb MSC`, serial
     `STM32F1-MSC`) — тот же RAM-диск/SCSI на CMake + STM32F1 CMSIS (USB FS
     device, PMA/BTABLE); сборка: text 17212, data 16, bss 13116. Плотный
-    цикл `nyausb_task()` работает без задержки.
+    цикл `nyausb_task()` работает без задержки;
+  - `tests/hardware/avr/msc` (`1209:0005`, product `nyausb MSC`, serial
+    `ATmega32U4-MSC`) — тот же RAM-диск/SCSI на CMake + AVR CMSIS (AVR USB,
+    single-bank); сборка: text 19934, data 68, bss 1241 → 1309 Б RAM. Для
+    экономии SRAM 16×512 диск отдаёт детерминированный паттерн для
+    незаписанных секторов и хранит в RAM кэш только одного последнего
+    записанного сектора (512 Б). Linux пишет на блочное устройство целую
+    4-КиБ страницу (8 секторов), поэтому запись в сектор 2 затирает кэш
+    последним сектором 7; проверка записи/чтения выполняется для последних
+    секторов страниц 15 и 7 (по одному).
 
 Проверено на Raspberry Pi (Raspberry Pi OS, kernel 6.18, aarch64) для всех
-четырёх плат (CH32V307, ESP32-S3, STM32F4, STM32F1): Linux `usb-storage`
-создаёт `/dev/sda`; `lsblk` показывает
+пяти плат (CH32V307, ESP32-S3, STM32F4, STM32F1, ATmega32U4): Linux
+`usb-storage` создаёт `/dev/sda`; `lsblk` показывает
 `sda 8K nyausb RAMDisk 16x512 usb`; dmesg — `16 512-byte logical blocks`.
 Начальный паттерн совпал в секторах 0/1/7/15; запись паттерна
-`(0x5A + i * 7) & 0xFF` в сектора 2 и 15 с `O_SYNC` + `fsync` +
+`(0x5A + i * 7) & 0xFF` в сектора 2 и 15 (для AVR — последовательно в 15 и
+7 из-за однократного кэша и 4-КиБ страниц) с `O_SYNC` + `fsync` +
 `blockdev --flushbufs` и последующее чтение также совпали — `MSC TEST PASS`.
 На Windows ESP32-S3-вариант также перечисляется как
 `USBSTOR\DISK&VEN_NYAUSB&PROD_RAMDISK_16X512&REV_1.0\ESP32S3-MSC&0`

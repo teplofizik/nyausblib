@@ -1,0 +1,215 @@
+/*
+ * nyausb ATmega32U4 (Arduino Pro Micro 16 MHz) AVRISP mkII V2 firmware.
+ *
+ * VID:PID 1209:0007, vendor-specific interface. The ISP callbacks emulate a
+ * compact AVR target in SRAM: flash 64 bytes, EEPROM 8 bytes, signature
+ * 1E 95 0F, chip erase, page commit and busy polling (ATmega32U4 has only
+ * 2.5 KiB SRAM; test firmware only stores the first 64 bytes of flash).
+ */
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#include <avr/io.h>
+#include <avr/interrupt.h>
+#include <avr/pgmspace.h>
+
+#include "nyausb/nyausb.h"
+#include "nyausb_backend_atmega32u4.h"
+
+#define SIM_FLASH_SIZE 64u
+#define SIM_EEPROM_SIZE 8u
+
+static const char s_manufacturer[] PROGMEM = "nyausb";
+static const char s_product[] PROGMEM = "nyausb AVRISP";
+static const char s_serial[] PROGMEM = "ATmega32U4-AVRISP";
+static const char s_iface[] PROGMEM = "AVRISP";
+
+typedef struct isp_sim {
+    uint8_t flash[SIM_FLASH_SIZE];
+    uint8_t eeprom[SIM_EEPROM_SIZE];
+    uint8_t seq[4];
+    uint8_t seq_len;
+    uint8_t ext;
+    uint8_t busy_polls;
+} isp_sim_t;
+
+static isp_sim_t s_sim;
+static nyausb_avrisp_t s_avr;
+static nyausb_device_t s_dev;
+static nyausb_backend_t s_backend;
+static nyausb_device_config_t s_cfg;
+
+static void error_loop(void)
+{
+    for (;;) {
+    }
+}
+
+static uint8_t sim_handle(isp_sim_t *s, const uint8_t *q)
+{
+    uint16_t addr;
+    uint32_t idx;
+
+    if (q[0] == 0xACu && q[1] == 0x53u) {
+        switch (q[2]) {
+        case 0x00u:
+            return 0x1Eu;
+        case 0x01u:
+            return 0x95u;
+        case 0x02u:
+            return 0x0Fu;
+        case 0x30u:
+            memset(s->flash, 0xFF, sizeof(s->flash));
+            memset(s->eeprom, 0xFF, sizeof(s->eeprom));
+            return 0x00u;
+        default:
+            return 0x00u;
+        }
+    }
+    if (q[0] == 0x4Du) {
+        s->ext = q[2];
+        return 0x00u;
+    }
+    if (q[0] == 0x40u || q[0] == 0x48u) {
+        addr = (uint16_t)(((uint16_t)q[1] << 8) | q[2]);
+        idx = ((uint32_t)s->ext << 16) + (uint32_t)addr;
+        idx = idx * 2u + ((q[0] & 0x08u) ? 1u : 0u);
+        if (idx < (uint32_t)SIM_FLASH_SIZE) {
+            s->flash[idx] = q[3];
+        }
+        return 0x00u;
+    }
+    if (q[0] == 0x20u || q[0] == 0x28u) {
+        addr = (uint16_t)(((uint16_t)q[1] << 8) | q[2]);
+        idx = ((uint32_t)s->ext << 16) + (uint32_t)addr;
+        idx = idx * 2u + ((q[0] & 0x08u) ? 1u : 0u);
+        return (idx < (uint32_t)SIM_FLASH_SIZE) ? s->flash[idx] : 0xFFu;
+    }
+    if (q[0] == 0x4Cu) {
+        return 0x00u;
+    }
+    if (q[0] == 0xC0u) {
+        addr = (uint16_t)(((uint16_t)q[1] << 8) | q[2]);
+        if ((uint32_t)addr < (uint32_t)SIM_EEPROM_SIZE) {
+            s->eeprom[addr] = q[3];
+        }
+        return 0x00u;
+    }
+    if (q[0] == 0xA0u) {
+        addr = (uint16_t)(((uint16_t)q[1] << 8) | q[2]);
+        return ((uint32_t)addr < (uint32_t)SIM_EEPROM_SIZE) ?
+               s->eeprom[addr] : 0xFFu;
+    }
+    if (q[0] == 0xF0u) {
+        if (s->busy_polls > 0u) {
+            s->busy_polls--;
+            return 0x01u;
+        }
+        return 0x00u;
+    }
+    return 0x00u;
+}
+
+static uint8_t sim_transfer(void *user, uint8_t out)
+{
+    isp_sim_t *s = (isp_sim_t *)user;
+    uint8_t q[4];
+    uint8_t resp = 0x00u;
+
+    s->seq[s->seq_len++] = out;
+    if (s->seq_len == 4u) {
+        memcpy(q, s->seq, sizeof(q));
+        s->seq_len = 0u;
+        resp = sim_handle(s, q);
+    }
+    return resp;
+}
+
+static void sim_reset(void *user, bool asserted, uint8_t polarity)
+{
+    (void)user;
+    (void)asserted;
+    (void)polarity;
+}
+
+static void sim_sck(void *user, uint8_t duration)
+{
+    (void)user;
+    (void)duration;
+}
+
+static void sim_enable(void *user, bool enabled)
+{
+    (void)user;
+    (void)enabled;
+}
+
+static void sim_delay(void *user, uint16_t ms)
+{
+    (void)user;
+    (void)ms;
+}
+
+int main(void)
+{
+    nyausb_avrisp_config_t ac;
+    nyausb_function_t *functions[1];
+    nyausb_status_t status;
+
+    memset(&s_sim, 0, sizeof(s_sim));
+    memset(s_sim.flash, 0xFF, sizeof(s_sim.flash));
+    memset(s_sim.eeprom, 0xFF, sizeof(s_sim.eeprom));
+
+    memset(&s_cfg, 0, sizeof(s_cfg));
+    s_cfg.vid = 0x1209u;
+    s_cfg.pid = 0x0007u;
+    s_cfg.bcd_device = 0x0100u;
+    s_cfg.device_class = 0xFFu;
+    s_cfg.device_subclass = 0x00u;
+    s_cfg.device_protocol = 0x00u;
+    s_cfg.max_power = 50u;
+    s_cfg.manufacturer = nyausb_rom_progmem(s_manufacturer,
+                                            (uint16_t)(sizeof(s_manufacturer) - 1u));
+    s_cfg.product = nyausb_rom_progmem(s_product,
+                                       (uint16_t)(sizeof(s_product) - 1u));
+    s_cfg.serial = nyausb_rom_progmem(s_serial,
+                                      (uint16_t)(sizeof(s_serial) - 1u));
+
+    nyausb_avrisp_config_defaults(&ac);
+    ac.isp.user = &s_sim;
+    ac.isp.transfer = sim_transfer;
+    ac.isp.set_reset = sim_reset;
+    ac.isp.set_sck = sim_sck;
+    ac.isp.enable = sim_enable;
+    ac.isp.delay_ms = sim_delay;
+    ac.interface_string = nyausb_rom_progmem(s_iface,
+                                             (uint16_t)(sizeof(s_iface) - 1u));
+    ac.build_number_low = 4u;
+    ac.build_number_high = 5u;
+    ac.hw_version = 3u;
+    ac.sw_major = 1u;
+    ac.sw_minor = 2u;
+    ac.vtarget = 50u;
+    ac.sck_duration = 6u;
+    ac.reset_polarity = 1u;
+    ac.discharge_delay = 7u;
+    ac.poll_limit = 8u;
+    nyausb_avrisp_init(&s_avr, NULL, &ac);
+
+    functions[0] = &s_avr.function;
+    s_backend = nyausb_backend_atmega32u4();
+    status = nyausb_init(&s_dev, &s_backend, &s_cfg, functions, 1u);
+    if (status != NYAUSB_OK) {
+        error_loop();
+    }
+    sei();
+    status = nyausb_set_connected(&s_dev, true);
+    if (status != NYAUSB_OK) {
+        error_loop();
+    }
+
+    for (;;) {
+        nyausb_task(&s_dev);
+    }
+}
