@@ -597,8 +597,10 @@ void            (*set_address_prepare)(void *ctx, uint8_t addr); /* опцион
   `ETS_USB_INTR_SOURCE`, `portMUX`-критические секции). На S2 размер FIFO
   дополнительно уточняется из `GHWCFG3.dfifodepth` в `hw_init`.
 - ESP32-S3 проверен на железе (conformance 9/9, CDC/функции); ESP32-S2
-  проверен на LOLIN S2 Mini (`lolin_s2_mini`, `tests/hardware/esp32s2/conformance`,
-  `1209:0002` / `ESP32S2-CONF`): `conformance_usb.py` 9/9, 0 ошибок.
+  проверен на LOLIN S2 Mini (`lolin_s2_mini`): conformance
+  (`tests/hardware/esp32s2/conformance`, `1209:0002` / `ESP32S2-CONF`) — 9/9,
+  0 ошибок; CDC-ACM echo (`tests/hardware/esp32s2/cdc_acm`, `1209:0001` /
+  `ESP32S2-CDC`) — 13/64/100/300 байт, 4/4.
 - **ESP32-C3 / ESP32-C6 не подходят:** в их `soc_caps.h` есть только
   `SOC_USB_SERIAL_JTAG_SUPPORTED`, а `SOC_USB_OTG_SUPPORTED` отсутствует;
   фиксированный USB-Serial/JTAG не даёт программируемых эндпоинтов для
@@ -979,7 +981,9 @@ docs/               архитектура, ADR, портирование, фу�
    `tests/hardware/esp32s2/conformance` (`lolin_s2_mini`) собрана
    PlatformIO/ESP-IDF 5.5.0 (RAM 12560 Б, flash 197406 Б) и проверена на
    LOLIN S2 Mini: `conformance_usb.py` — 9/9 сценариев, 0 ошибок
-   (`1209:0002`, `ESP32S2-CONF`).
+   (`1209:0002`, `ESP32S2-CONF`). CDC-ACM прошивка
+   `tests/hardware/esp32s2/cdc_acm` (`1209:0001`, `ESP32S2-CDC`, RAM 11816 Б,
+   flash 198034 Б) — `cdc_echo.py` 13/64/100/300 байт, 4/4.
    **ESP32-C3/C6:** USB OTG отсутствует (`SOC_USB_OTG_SUPPORTED` не
    определён; только USB-Serial/JTAG), произвольные USB-классы невозможны.
 5. **Бэкенд STM32F4 (DWC2) (реализован; conformance 9/9 на STM32F411).**

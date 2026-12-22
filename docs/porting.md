@@ -352,6 +352,11 @@ python tools/host/conformance_usb.py --vid 0x1209 --pid 0x0002
 discard_rx, halt/clear OUT/IN, periodic interrupt). Вошло через 1200 bps
 touch / auto-reset PlatformIO.
 
+Дополнительно проверен CDC-ACM (`tests/hardware/esp32s2/cdc_acm`, `1209:0001`,
+serial `ESP32S2-CDC`, RAM 11816 Б, flash 198034 Б): Windows создаёт COM-порт
+(COM90), `tools/host/cdc_echo.py --vid 0x1209 --pid 0x0001` проходит эхо
+13/64/100/300 байт — `4 size(s), 0 failure(s)`.
+
 **ESP32-C3 и ESP32-C6:** `SOC_USB_OTG_SUPPORTED` отсутствует; доступен только
 фиксированный USB-Serial/JTAG контроллер, поэтому бэкенд nyausb для этих
 чипов невозможен.
