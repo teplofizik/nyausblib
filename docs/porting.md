@@ -330,6 +330,26 @@ ESP32-S3: `tests/hardware/esp32s3/audio` (`1209:0008`, playback stereo 48 кГц
 IRQ, критические секции); логика контроллера находится в
 `port/controller/dwc2/nyausb_dwc2.c`.
 
+### ESP32-S2 (DWC2) — бэкенд собран, проверка на железе ожидает плату
+
+Исходники: `port/soc/esp32s2/nyausb_backend_esp32s2.[ch]` (общий
+`port/controller/dwc2/nyausb_dwc2.c`). Используется `usb_new_phy()` с
+internal PHY в device mode, прерывание `ETS_USB_INTR_SOURCE`, критические
+секции на `portMUX`; в `hw_init()` размер FIFO уточняется по
+`USB_DWC.ghwcfg3_reg.dfifodepth` (с консервативным запасом 200 слов).
+Conformance-проект: `tests/hardware/esp32s2/conformance` (`esp32-s2-saola-1`).
+Сборка PlatformIO/ESP-IDF 5.5.0 проходит: RAM 12560 Б, flash 197406 Б.
+После подключения S2-платы:
+
+```sh
+pio run -d tests/hardware/esp32s2/conformance -e esp32s2 -t upload
+python tools/host/conformance_usb.py --vid 0x1209 --pid 0x0002
+```
+
+**ESP32-C3 и ESP32-C6:** `SOC_USB_OTG_SUPPORTED` отсутствует; доступен только
+фиксированный USB-Serial/JTAG контроллер, поэтому бэкенд nyausb для этих
+чипов невозможен.
+
 ### STM32F4 (DWC2) — реализовано для OTG FS (STM32F411)
 
 Общий контроллерный код: `port/controller/dwc2/nyausb_dwc2.[ch]`. SoC-обвязка:

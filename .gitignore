@@ -5,6 +5,7 @@ build-*/
 sdkconfig
 sdkconfig.old
 sdkconfig.esp32s3
+sdkconfig.esp32s2
 
 # Python
 __pycache__/

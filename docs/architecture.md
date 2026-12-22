@@ -589,14 +589,20 @@ void            (*set_address_prepare)(void *ctx, uint8_t addr); /* опцион
   и conformance-тесты. Нельзя предполагать, что регистровая модель WCH
   совпадает с STM32, без отдельной проверки.
 
-### ESP32-S3
+### ESP32-S2 / ESP32-S3 (DWC2)
 
-- Первая аппаратная цель. Контроллер USB-OTG FS (DWC2).
-- Бэкенд может быть реализован как общий DWC2-драйвер + SoC-обвязка
-  ESP32-S3; внутри допустимо использовать DCD из TinyUSB как деталь
-  реализации, но внешний контракт остаётся контрактом `nyausb`.
-- Основной сценарий проверки: `nyausb::cdc_acm` + `nyausb::backend_esp32s3`
-  на реальном ПК, плюс отдельный conformance-тест бэкенда.
+- Контроллер USB-OTG FS (DWC2) есть у ESP32-S3 и ESP32-S2; оба используют
+  общий слой `port/controller/dwc2/`. Различается SoC-обвязка:
+  `port/soc/esp32s3/` и `port/soc/esp32s2/` (через `usb_new_phy()`,
+  `ETS_USB_INTR_SOURCE`, `portMUX`-критические секции). На S2 размер FIFO
+  дополнительно уточняется из `GHWCFG3.dfifodepth` в `hw_init`.
+- ESP32-S3 проверен на железе (conformance 9/9, CDC/функции); ESP32-S2 —
+  conformance-прошивка `tests/hardware/esp32s2/conformance` собрана,
+  прогон на плате ожидается.
+- **ESP32-C3 / ESP32-C6 не подходят:** в их `soc_caps.h` есть только
+  `SOC_USB_SERIAL_JTAG_SUPPORTED`, а `SOC_USB_OTG_SUPPORTED` отсутствует;
+  фиксированный USB-Serial/JTAG не даёт программируемых эндпоинтов для
+  произвольных USB-классов.
 
 ### STM32
 
@@ -785,7 +791,7 @@ src/
   services/         avrisp/, scsi/, ... (не USB-классы)
 port/
   controller/       dwc2/, stm32_fsdev/, avr_usb/, wch_usbfs/, wch_usbhs/, ...
-  soc/              esp32s3/, stm32f4/, stm32f1/, ...
+  soc/              esp32s2/, esp32s3/, stm32f4/, stm32f1/, ...
 tests/
   host/             unit-тесты ядра и функций (test_main, test_cdc_acm, test_conformance)
     support/        виртуальный бэкенд, виртуальный хост, тестовая функция
@@ -968,6 +974,12 @@ docs/               архитектура, ADR, портирование, фу�
    DISCARD_RX, halt/clear OUT и IN, периодический interrupt IN по SOF).
    Ограничения бэкенда: только FS, без ISO, non-control IN не более одного
    пакета, 4 IN + 4 OUT помимо EP0.
+   **ESP32-S2:** та же DWC2-логика + SoC-обвязка `port/soc/esp32s2/`
+   (FIFO depth уточняется из `GHWCFG3.dfifodepth`); conformance-прошивка
+   `tests/hardware/esp32s2/conformance` собрана PlatformIO/ESP-IDF 5.5.0
+   (RAM 12560 Б, flash 197406 Б), прогон на плате ожидается.
+   **ESP32-C3/C6:** USB OTG отсутствует (`SOC_USB_OTG_SUPPORTED` не
+   определён; только USB-Serial/JTAG), произвольные USB-классы невозможны.
 5. **Бэкенд STM32F4 (DWC2) (реализован; conformance 9/9 на STM32F411).**
    Общий контроллерный код вынесен в `port/controller/dwc2/`; SoC-обвязка
    STM32F4 — в `port/soc/stm32f4/` (CMSIS, PA11/PA12 AF10, OTG_FS clock/IRQ,

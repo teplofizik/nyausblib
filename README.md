@@ -83,6 +83,13 @@
 - бэкенд ESP32-S3 (DWC2, full-speed device): на реальном железе проверены
   перечисление и CDC-ACM эхо (13/64/100/300 байт), а также полный
   conformance-набор (9/9 сценариев) через vendor-устройство `1209:0002`;
+- бэкенд ESP32-S2 (тот же DWC2-слой, full-speed device): SoC-обвязка
+  `port/soc/esp32s2/` и conformance-прошивка `tests/hardware/esp32s2/conformance`
+  собраны (PlatformIO/ESP-IDF 5.5.0, RAM 12560 Б, flash 197406 Б); прогон
+  `conformance_usb.py` ожидает подключения S2-платы;
+- **ESP32-C3 и ESP32-C6 не поддерживаются** как USB-device для nyausb: у них
+  нет USB OTG (`SOC_USB_OTG_SUPPORTED` отсутствует, есть только фиксированный
+  USB-Serial/JTAG без программируемых эндпоинтов);
 - общий контроллерный DWC2-слой (`port/controller/dwc2/`) и бэкенд STM32F4
   (`port/soc/stm32f4/`): на STM32F411CEU6 conformance-набор проходит 9/9,
   CDC-эхо 13/64/100/300 байт работает;
@@ -95,11 +102,10 @@
 - общий контроллерный слой WCH USBFS (`port/controller/wch_usbfs/`) и бэкенд
   CH32V307 (`port/soc/wch32v307/`): на CH32V307 conformance-набор проходит
   9/9, CDC-эхо 13/64/100/300 байт работает;
-- все запланированные аппаратные бэкенды (ESP32-S3, STM32F4, AVR, STM32F1,
-  WCH32V307) реализованы и проверены; из функций готовы CDC-ACM, HID, MSC,
-  MIDI, AVRISP, Audio UAC1, RNDIS, CDC-NCM и CDC-ECM (host-тесты + hardware
-  на ESP32-S3/STM32F411/CH32V307/Raspberry Pi); ISO-эндпоинты в DWC2
-  поддерживаются.
+- аппаратные бэкенды ESP32-S3, ESP32-S2 (сборка/ожидает S2-плату), STM32F4,
+  AVR, STM32F1, WCH32V307 реализованы; на ESP32-S3/STM32F411/CH32V307 и
+  Raspberry Pi проверены функции CDC-ACM, HID, MSC, MIDI, AVRISP, Audio UAC1,
+  RNDIS, CDC-NCM и CDC-ECM; ISO-эндпоинты в DWC2 поддерживаются.
 
 ## Документация
 
@@ -202,11 +208,12 @@ src/functions/       переносимые USB-функции (cdc_acm, hid, ms
 tests/host/          тесты логики на ПК (nyausb.host, nyausb.cdc_acm, nyausb.conformance, nyausb.hid, nyausb.msc, nyausb.midi, nyausb.avrisp, nyausb.audio, nyausb.rndis, nyausb.ncm, nyausb.ecm)
 tests/host/support/  mock_backend, vhost, тестовая vendor-функция
 tests/conformance/   conformance_device.[ch] для проверки бэкендов
-tests/hardware/      прошивки: esp32s3/, stm32f4/, stm32f1/, avr/, wch32v307/ (conformance, cdc_acm, esp32s3/hid, esp32s3/audio, stm32f4/audio)
+tests/hardware/      прошивки: esp32s2/, esp32s3/, stm32f4/, stm32f1/, avr/, wch32v307/ (conformance, cdc_acm, esp32s3/hid, esp32s3/audio, stm32f4/audio)
 port/controller/dwc2/ общий контроллерный слой Synopsys DWC2 (slave, без DMA)
 port/controller/avr_usb/ контроллерный слой AVR USB (single-bank, polling FIFO)
 port/controller/stm32_usb_fs/ контроллерный слой STM32 USB FS (PMA + BTABLE)
 port/controller/wch_usbfs/ контроллерный слой WCH USBFS (UEPn_DMA + SRAM-буферы, whole-transfer IN/OUT)
+port/soc/esp32s2/    SoC-обвязка ESP32-S2 (DWC2, internal PHY)
 port/soc/esp32s3/    SoC-обвязка ESP32-S3
 port/soc/stm32f4/    SoC-обвязка STM32F4 (CMSIS, OTG FS)
 port/soc/stm32f1/    SoC-обвязка STM32F1 (USB FS, PA11/PA12, NVIC)
@@ -215,6 +222,22 @@ port/soc/wch32v307/  SoC-обвязка CH32V307 (WCH USBFS, RCC, PFIC/NVIC)
 tools/host/          conformance_usb.py (pyusb), cdc_echo.py (pyserial), hid_smoke.py (Windows HID API)
 docs/                архитектура, ADR, портирование, описание функций
 ```
+
+## ESP32-S2 (DWC2 USB OTG)
+
+SoC-обвязка `port/soc/esp32s2/nyausb_backend_esp32s2.[ch]` использует общий
+DWC2-слой; размер FIFO уточняется из `GHWCFG3.dfifodepth`. Conformance-проект
+`tests/hardware/esp32s2/conformance` (`esp32-s2-saola-1`, ESP-IDF 5.5.0)
+собирается; RAM 12560 Б, flash 197406 Б. После подключения S2-платы:
+
+```sh
+pio run -d tests/hardware/esp32s2/conformance -e esp32s2 -t upload
+python tools/host/conformance_usb.py --vid 0x1209 --pid 0x0002
+```
+
+**ESP32-C3 и ESP32-C6 не подходят для nyausb:** у них нет USB OTG
+(`SOC_USB_OTG_SUPPORTED` отсутствует в `soc_caps.h`), есть только
+фиксированный USB-Serial/JTAG контроллер без программируемых эндпоинтов.
 
 ## ESP32-S3: сборка и проверка
 
@@ -476,8 +499,11 @@ examples/            примеры приложений и плат
    CH32V307 — встроенный 10M Ethernet PHY; NCM — UsbNcm Host Device, DHCP
    от LAN, 1 МБ ~496 КБ/с; ECM — Raspberry Pi OS `cdc_ether`, DHCP,
    ping/DNS/HTTPS, 1 МБ ~234 КБ/с.)
-2. Расширение матрицы плат и контроллеров (ESP32-S2/C3/C6, STM32F303/F401/F407,
+2. Подключить ESP32-S2 и прогнать `tests/hardware/esp32s2/conformance`
+   через `conformance_usb.py` (сборка бэкенда и conformance-прошивки уже
+   проходит); ESP32-C3/C6 не имеют USB OTG и для nyausb не подходят.
+3. Расширение матрицы плат и контроллеров (STM32F303/F401/F407,
    STM32WB55, AT32F403A, CY7C68013A, GR-SAKURA и др.).
-3. Убрать workaround `HAL_Delay(1)` в STM32F4 MSC: найти корректное
+4. Убрать workaround `HAL_Delay(1)` в STM32F4 MSC: найти корректное
    исправление первопричины в DWC2/STM32F4-бэкенде (с проверкой на STM32F4
    и ESP32-S3).
