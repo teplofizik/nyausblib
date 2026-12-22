@@ -53,7 +53,7 @@ typedef struct nyausb_audio_config {
 вернёт `NYAUSB_ERR_INVALID`. Размер буфера одного ISO-пакета задаётся
 `NYAUSB_AUDIO_MAX_PACKET` (по умолчанию 192).
 
-Callback-и задаются в `audio.callbacks` после `nyausb_audio_init()`:
+Callback-и передаются отдельной структурой `nyausb_audio_callbacks_t` в `nyausb_audio_init()`:
 
 ```c
 typedef struct nyausb_audio_callbacks {
@@ -82,12 +82,15 @@ static nyausb_device_t dev;
 static void app_init(void)
 {
     nyausb_audio_config_t cfg;
+    nyausb_audio_callbacks_t cb;
+
     nyausb_audio_config_defaults(&cfg);
     cfg.playback_channels = 2;
     cfg.capture_channels = 1;
-    nyausb_audio_init(&audio, NULL, &cfg);
-    audio.callbacks.playback = app_playback;
-    audio.callbacks.capture = app_capture;
+    memset(&cb, 0, sizeof(cb));
+    cb.playback = app_playback;
+    cb.capture = app_capture;
+    nyausb_audio_init(&audio, NULL, &cfg, &cb);
 
     nyausb_function_t *fns[] = { &audio.function };
     nyausb_init(&dev, backend, &device_cfg, fns, 1);

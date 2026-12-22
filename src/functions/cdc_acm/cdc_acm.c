@@ -186,8 +186,8 @@ static nyausb_status_t cdc_declare(nyausb_function_t *fn,
         return status;
     }
     cdc->interface_string_index = 0u;
-    if (cdc->interface_string.size > 0u) {
-        status = nyausb_desc_add_string(builder, &cdc->interface_string,
+    if (cdc->config.interface_string.size > 0u) {
+        status = nyausb_desc_add_string(builder, &cdc->config.interface_string,
                                         &cdc->interface_string_index);
     }
     return status;
@@ -466,7 +466,9 @@ static const nyausb_function_ops_t cdc_ops = {
 /* Public API                                                                */
 /* ------------------------------------------------------------------------- */
 
-void nyausb_cdc_acm_init(nyausb_cdc_acm_t *cdc, void *user)
+void nyausb_cdc_acm_init(nyausb_cdc_acm_t *cdc, void *user,
+                         const nyausb_cdc_acm_config_t *config,
+                         const nyausb_cdc_acm_callbacks_t *callbacks)
 {
     if (cdc == NULL) {
         return;
@@ -475,7 +477,12 @@ void nyausb_cdc_acm_init(nyausb_cdc_acm_t *cdc, void *user)
     cdc->function.ops = &cdc_ops;
     cdc->function.ctx = cdc;
     cdc->user = user;
-    cdc->interface_string = nyausb_rom_empty();
+    if (config != NULL) {
+        cdc->config = *config;
+    }
+    if (callbacks != NULL) {
+        cdc->callbacks = *callbacks;
+    }
     set_default_line_coding(cdc);
 }
 

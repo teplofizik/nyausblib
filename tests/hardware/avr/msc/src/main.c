@@ -116,12 +116,8 @@ int main(void)
                                       (uint16_t)(sizeof(s_serial) - 1u));
 
     memset(&mc, 0, sizeof(mc));
-    mc.dev.block_count = DISK_BLOCKS;
-    mc.dev.block_size = (uint16_t)DISK_BLOCK_SIZE;
-    mc.dev.ready = disk_ready;
-    mc.dev.read = disk_read;
-    mc.dev.write = disk_write;
-    mc.dev.flush = disk_flush;
+    mc.block_count = DISK_BLOCKS;
+    mc.block_size = (uint16_t)DISK_BLOCK_SIZE;
     mc.vendor = nyausb_rom_progmem(s_vendor, (uint16_t)(sizeof(s_vendor) - 1u));
     mc.product = nyausb_rom_progmem(s_inquiry_product,
                                     (uint16_t)(sizeof(s_inquiry_product) - 1u));
@@ -129,7 +125,14 @@ int main(void)
                                      (uint16_t)(sizeof(s_revision) - 1u));
     mc.interface_string = nyausb_rom_progmem(s_iface,
                                              (uint16_t)(sizeof(s_iface) - 1u));
-    nyausb_msc_init(&s_msc, NULL, &mc);
+    nyausb_msc_callbacks_t cb;
+
+    memset(&cb, 0, sizeof(cb));
+    cb.ready = disk_ready;
+    cb.read = disk_read;
+    cb.write = disk_write;
+    cb.flush = disk_flush;
+    nyausb_msc_init(&s_msc, NULL, &mc, &cb);
 
     functions[0] = &s_msc.function;
     s_backend = nyausb_backend_atmega32u4();

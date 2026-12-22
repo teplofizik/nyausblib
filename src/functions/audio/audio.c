@@ -706,7 +706,8 @@ void nyausb_audio_config_defaults(nyausb_audio_config_t *config)
 }
 
 void nyausb_audio_init(nyausb_audio_t *audio, void *user,
-                       const nyausb_audio_config_t *config)
+                       const nyausb_audio_config_t *config,
+                       const nyausb_audio_callbacks_t *callbacks)
 {
     uint32_t frames_per_ms;
 
@@ -721,6 +722,9 @@ void nyausb_audio_init(nyausb_audio_t *audio, void *user,
         audio->config = *config;
     } else {
         nyausb_audio_config_defaults(&audio->config);
+    }
+    if (callbacks != NULL) {
+        audio->callbacks = *callbacks;
     }
     audio->play_enabled = (audio->config.playback != 0u) ? 1u : 0u;
     audio->cap_enabled = (audio->config.capture != 0u) ? 1u : 0u;

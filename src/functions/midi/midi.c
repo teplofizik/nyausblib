@@ -151,7 +151,8 @@ static const nyausb_function_ops_t midi_ops = {
 };
 
 void nyausb_midi_init(nyausb_midi_t *midi, void *user,
-                      const nyausb_midi_config_t *config)
+                      const nyausb_midi_config_t *config,
+                      const nyausb_midi_callbacks_t *callbacks)
 {
     if (midi == NULL) {
         return;
@@ -162,6 +163,9 @@ void nyausb_midi_init(nyausb_midi_t *midi, void *user,
     midi->user = user;
     if (config != NULL) {
         midi->config = *config;
+    }
+    if (callbacks != NULL) {
+        midi->callbacks = *callbacks;
     }
 }
 

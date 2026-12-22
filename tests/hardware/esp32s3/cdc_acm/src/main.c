@@ -51,6 +51,7 @@ static void usb_task(void *arg)
 void app_main(void)
 {
     nyausb_function_t *functions[1];
+    nyausb_cdc_acm_config_t cc;
     nyausb_status_t status;
 
     memset(&s_cfg, 0, sizeof(s_cfg));
@@ -63,8 +64,9 @@ void app_main(void)
     s_cfg.product = rom_str("nyausb CDC ACM");
     s_cfg.serial = rom_str("ESP32S3-CDC");
 
-    nyausb_cdc_acm_init(&s_cdc, NULL);
-    s_cdc.interface_string = rom_str("CDC Port");
+    memset(&cc, 0, sizeof(cc));
+    cc.interface_string = rom_str("CDC Port");
+    nyausb_cdc_acm_init(&s_cdc, NULL, &cc, NULL);
     functions[0] = &s_cdc.function;
 
     s_backend = nyausb_backend_esp32s3();

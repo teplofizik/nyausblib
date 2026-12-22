@@ -38,7 +38,7 @@ enum {
 };
 
 /*
- * Low-level ISP target interface provided by the application.
+ * Low-level ISP target callback table provided by the application.
  *
  * transfer:     full-duplex SPI byte exchange (returns MISO byte).
  * set_reset:    drive/release target RESET. asserted=true means "put the
@@ -52,17 +52,15 @@ enum {
  *               with false after leaving it (enable/disable SPI peripheral).
  * delay_ms:     optional millisecond delay used by ISP timing parameters.
  */
-typedef struct nyausb_avrisp_isp {
-    void *user;
+typedef struct nyausb_avrisp_callbacks {
     uint8_t (*transfer)(void *user, uint8_t out);
     void (*set_reset)(void *user, bool asserted, uint8_t polarity);
     void (*set_sck)(void *user, uint8_t sck_duration);
     void (*enable)(void *user, bool enabled);
     void (*delay_ms)(void *user, uint16_t ms);
-} nyausb_avrisp_isp_t;
+} nyausb_avrisp_callbacks_t;
 
 typedef struct nyausb_avrisp_config {
-    nyausb_avrisp_isp_t isp;
     nyausb_rom_t interface_string; /* optional */
     uint8_t build_number_low;
     uint8_t build_number_high;
@@ -82,6 +80,7 @@ struct nyausb_avrisp {
     nyausb_function_t function;
     void *user;
     nyausb_avrisp_config_t config;
+    nyausb_avrisp_callbacks_t callbacks;
     uint8_t interface_string_index;
     uint8_t interface;
     uint8_t active;
@@ -112,7 +111,8 @@ struct nyausb_avrisp {
 void nyausb_avrisp_config_defaults(nyausb_avrisp_config_t *config);
 
 void nyausb_avrisp_init(nyausb_avrisp_t *avr, void *user,
-                        const nyausb_avrisp_config_t *config);
+                        const nyausb_avrisp_config_t *config,
+                        const nyausb_avrisp_callbacks_t *callbacks);
 
 bool nyausb_avrisp_is_configured(const nyausb_avrisp_t *avr);
 

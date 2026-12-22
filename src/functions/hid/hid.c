@@ -362,7 +362,8 @@ static const nyausb_function_ops_t hid_ops = {
 /* ------------------------------------------------------------------------- */
 
 void nyausb_hid_init(nyausb_hid_t *hid, void *user,
-                     const nyausb_hid_config_t *config)
+                     const nyausb_hid_config_t *config,
+                     const nyausb_hid_callbacks_t *callbacks)
 {
     if (hid == NULL) {
         return;
@@ -373,6 +374,9 @@ void nyausb_hid_init(nyausb_hid_t *hid, void *user,
     hid->user = user;
     if (config != NULL) {
         hid->config = *config;
+    }
+    if (callbacks != NULL) {
+        hid->callbacks = *callbacks;
     }
     hid->protocol = HID_PROTOCOL_REPORT;
 }

@@ -51,13 +51,16 @@ static void cb_out(nyausb_midi_t *m, void *u, const uint8_t *d, uint16_t n)
 static void fixture_init(midi_fixture_t *f)
 {
     nyausb_midi_config_t mc;
+    nyausb_midi_callbacks_t cb;
+
     memset(f, 0, sizeof(*f));
     mock_backend_init(&f->mock);
     memset(&mc, 0, sizeof(mc));
     mc.interface_string = rom_str("MIDI Port");
-    nyausb_midi_init(&f->midi, f, &mc);
-    f->midi.callbacks.in_done = cb_in;
-    f->midi.callbacks.out_ready = cb_out;
+    memset(&cb, 0, sizeof(cb));
+    cb.in_done = cb_in;
+    cb.out_ready = cb_out;
+    nyausb_midi_init(&f->midi, f, &mc, &cb);
     f->fns[0] = &f->midi.function;
     memset(&f->cfg, 0, sizeof(f->cfg));
     f->cfg.vid = 0x1209u;

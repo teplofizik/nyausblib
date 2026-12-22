@@ -66,8 +66,11 @@ int main(void)
     s_cfg.serial = nyausb_rom_progmem(s_serial,
                                       (uint16_t)(sizeof(s_serial) - 1u));
 
-    nyausb_cdc_acm_init(&s_cdc, NULL);
-    s_cdc.callbacks.line_state = cdc_line_state;
+    nyausb_cdc_acm_callbacks_t cb;
+
+    memset(&cb, 0, sizeof(cb));
+    cb.line_state = cdc_line_state;
+    nyausb_cdc_acm_init(&s_cdc, NULL, NULL, &cb);
     functions[0] = &s_cdc.function;
 
     s_backend = nyausb_backend_atmega32u4();

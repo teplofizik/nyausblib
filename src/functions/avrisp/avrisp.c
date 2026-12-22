@@ -243,10 +243,10 @@ static void avr_kick_tx(nyausb_avrisp_t *avr)
 
 static uint8_t avr_isp_xfer(nyausb_avrisp_t *avr, uint8_t out)
 {
-    if (avr->config.isp.transfer == NULL) {
+    if (avr->callbacks.transfer == NULL) {
         return 0xFFu;
     }
-    return avr->config.isp.transfer(avr->config.isp.user, out);
+    return avr->callbacks.transfer(avr->user, out);
 }
 
 static void avr_isp_send(nyausb_avrisp_t *avr, uint8_t out)
@@ -256,8 +256,8 @@ static void avr_isp_send(nyausb_avrisp_t *avr, uint8_t out)
 
 static void avr_isp_delay(nyausb_avrisp_t *avr, uint16_t ms)
 {
-    if (ms > 0u && avr->config.isp.delay_ms != NULL) {
-        avr->config.isp.delay_ms(avr->config.isp.user, ms);
+    if (ms > 0u && avr->callbacks.delay_ms != NULL) {
+        avr->callbacks.delay_ms(avr->user, ms);
     }
 }
 
@@ -268,16 +268,16 @@ static uint8_t avr_reset_polarity(const nyausb_avrisp_t *avr)
 
 static void avr_isp_reset(nyausb_avrisp_t *avr, bool asserted)
 {
-    if (avr->config.isp.set_reset != NULL) {
-        avr->config.isp.set_reset(avr->config.isp.user, asserted,
+    if (avr->callbacks.set_reset != NULL) {
+        avr->callbacks.set_reset(avr->user, asserted,
                                   avr_reset_polarity(avr));
     }
 }
 
 static void avr_isp_enable(nyausb_avrisp_t *avr, bool enabled)
 {
-    if (avr->config.isp.enable != NULL) {
-        avr->config.isp.enable(avr->config.isp.user, enabled);
+    if (avr->callbacks.enable != NULL) {
+        avr->callbacks.enable(avr->user, enabled);
     }
 }
 
@@ -424,8 +424,8 @@ static void avr_proc_enter_prog(nyausb_avrisp_t *avr, const uint8_t *data,
 
     avr->address = 0u;
     avr_isp_delay(avr, exec_delay);
-    if (avr->config.isp.set_sck != NULL) {
-        avr->config.isp.set_sck(avr->config.isp.user,
+    if (avr->callbacks.set_sck != NULL) {
+        avr->callbacks.set_sck(avr->user,
                                 avr->params[NYAUSB_AVRISP_PARAM_SCK_DURATION]);
     }
     avr_isp_enable(avr, true);
@@ -1041,7 +1041,8 @@ void nyausb_avrisp_config_defaults(nyausb_avrisp_config_t *config)
 }
 
 void nyausb_avrisp_init(nyausb_avrisp_t *avr, void *user,
-                        const nyausb_avrisp_config_t *config)
+                        const nyausb_avrisp_config_t *config,
+                        const nyausb_avrisp_callbacks_t *callbacks)
 {
     if (avr == NULL) {
         return;
@@ -1054,6 +1055,9 @@ void nyausb_avrisp_init(nyausb_avrisp_t *avr, void *user,
         avr->config = *config;
     } else {
         nyausb_avrisp_config_defaults(&avr->config);
+    }
+    if (callbacks != NULL) {
+        avr->callbacks = *callbacks;
     }
     avr->poll_limit = (avr->config.poll_limit != 0u) ?
                       avr->config.poll_limit : NYAUSB_AVRISP_DEFAULT_POLL_LIMIT;

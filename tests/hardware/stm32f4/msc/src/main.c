@@ -124,17 +124,20 @@ int main(void)
     }
 
     memset(&mc, 0, sizeof(mc));
-    mc.dev.block_count = DISK_BLOCKS;
-    mc.dev.block_size = (uint16_t)DISK_BLOCK_SIZE;
-    mc.dev.ready = disk_ready;
-    mc.dev.read = disk_read;
-    mc.dev.write = disk_write;
-    mc.dev.flush = disk_flush;
+    mc.block_count = DISK_BLOCKS;
+    mc.block_size = (uint16_t)DISK_BLOCK_SIZE;
     mc.vendor = rom_str("nyausb");
     mc.product = rom_str("RAMDisk 16x512");
     mc.revision = rom_str("1.0");
     mc.interface_string = rom_str("MSC");
-    nyausb_msc_init(&s_msc, NULL, &mc);
+    nyausb_msc_callbacks_t cb;
+
+    memset(&cb, 0, sizeof(cb));
+    cb.ready = disk_ready;
+    cb.read = disk_read;
+    cb.write = disk_write;
+    cb.flush = disk_flush;
+    nyausb_msc_init(&s_msc, NULL, &mc, &cb);
 
     memset(&s_cfg, 0, sizeof(s_cfg));
     s_cfg.vid = 0x1209u;

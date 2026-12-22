@@ -177,12 +177,14 @@ int main(void)
                                       (uint16_t)(sizeof(s_serial) - 1u));
 
     nyausb_avrisp_config_defaults(&ac);
-    ac.isp.user = &s_sim;
-    ac.isp.transfer = sim_transfer;
-    ac.isp.set_reset = sim_reset;
-    ac.isp.set_sck = sim_sck;
-    ac.isp.enable = sim_enable;
-    ac.isp.delay_ms = sim_delay;
+    nyausb_avrisp_callbacks_t cb;
+
+    memset(&cb, 0, sizeof(cb));
+    cb.transfer = sim_transfer;
+    cb.set_reset = sim_reset;
+    cb.set_sck = sim_sck;
+    cb.enable = sim_enable;
+    cb.delay_ms = sim_delay;
     ac.interface_string = nyausb_rom_progmem(s_iface,
                                              (uint16_t)(sizeof(s_iface) - 1u));
     ac.build_number_low = 4u;
@@ -195,7 +197,7 @@ int main(void)
     ac.reset_polarity = 1u;
     ac.discharge_delay = 7u;
     ac.poll_limit = 8u;
-    nyausb_avrisp_init(&s_avr, NULL, &ac);
+    nyausb_avrisp_init(&s_avr, &s_sim, &ac, &cb);
 
     functions[0] = &s_avr.function;
     s_backend = nyausb_backend_atmega32u4();

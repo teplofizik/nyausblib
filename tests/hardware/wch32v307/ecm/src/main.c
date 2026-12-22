@@ -79,8 +79,11 @@ int main(void)
     memcpy(ec.mac, s_mac, 6u);
     ec.interface_string = rom_str("ECM");
     ec.link_bitrate = 10000000u; /* internal 10BASE-T PHY */
-    nyausb_ecm_init(&s_ecm, NULL, &ec);
-    s_ecm.callbacks.frame_rx = cb_frame_rx;
+    nyausb_ecm_callbacks_t cb;
+
+    memset(&cb, 0, sizeof(cb));
+    cb.frame_rx = cb_frame_rx;
+    nyausb_ecm_init(&s_ecm, NULL, &ec, &cb);
 
     memset(&s_cfg, 0, sizeof(s_cfg));
     s_cfg.vid = 0x1209u;

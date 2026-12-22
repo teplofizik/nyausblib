@@ -68,11 +68,13 @@ hc.in_max_packet = 8;
 hc.out_max_packet = 8; /* опционально, например LED-отчёты */
 hc.interval = 10;
 
-nyausb_hid_init(&hid, &app_ctx, &hc);
-hid.callbacks.in_done = on_in_done;
-hid.callbacks.out_ready = on_out_ready;
-hid.callbacks.get_report = on_get_report; /* опционально */
-hid.callbacks.set_report = on_set_report; /* опционально */
+nyausb_hid_callbacks_t hcb;
+memset(&hcb, 0, sizeof(hcb));
+hcb.in_done = on_in_done;
+hcb.out_ready = on_out_ready;
+hcb.get_report = on_get_report; /* опционально */
+hcb.set_report = on_set_report; /* опционально */
+nyausb_hid_init(&hid, &app_ctx, &hc, &hcb);
 
 nyausb_function_t *functions[] = { &hid.function };
 nyausb_init(&dev, &backend, &device_cfg, functions, 1u);
@@ -83,7 +85,7 @@ nyausb_set_connected(&dev, true);
 
 | Функция | Назначение |
 |---|---|
-| `nyausb_hid_init(hid, user, config)` | Инициализация объекта функции до `nyausb_init()` |
+| `nyausb_hid_init(hid, user, config, callbacks)` | Инициализация объекта функции до `nyausb_init()`; `config` и `callbacks` копируются (`callbacks` может быть `NULL`) |
 | `nyausb_hid_write(hid, data, len)` | Отправить один входной отчёт (копируется во внутренний буфер). `NYAUSB_OK` — принят; `NYAUSB_ERR_BUSY` — предыдущий ещё в полёте; `NYAUSB_ERR_STATE` — устройство не сконфигурировано; `NYAUSB_ERR_INVALID` — неверная длина/указатель |
 | `nyausb_hid_is_configured(hid)` | true между `configured(true)` и `configured(false)`/reset |
 | `nyausb_hid_in_busy(hid)` | true, пока входной отчёт в полёте |

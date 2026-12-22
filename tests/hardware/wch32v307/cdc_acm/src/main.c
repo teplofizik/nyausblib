@@ -47,7 +47,7 @@ int main(void)
     s_cfg.product = rom_str(s_product);
     s_cfg.serial = rom_str(s_serial);
 
-    nyausb_cdc_acm_init(&s_cdc, NULL);
+    nyausb_cdc_acm_init(&s_cdc, NULL, NULL, NULL);
     functions[0] = &s_cdc.function;
 
     s_backend = nyausb_backend_wch32v307();

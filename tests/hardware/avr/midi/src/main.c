@@ -81,9 +81,12 @@ int main(void)
     memset(&mc, 0, sizeof(mc));
     mc.interface_string = nyausb_rom_progmem(s_iface,
                                              (uint16_t)(sizeof(s_iface) - 1u));
-    nyausb_midi_init(&s_midi, NULL, &mc);
-    s_midi.callbacks.in_done = cb_in_done;
-    s_midi.callbacks.out_ready = cb_out_ready;
+    nyausb_midi_callbacks_t cb;
+
+    memset(&cb, 0, sizeof(cb));
+    cb.in_done = cb_in_done;
+    cb.out_ready = cb_out_ready;
+    nyausb_midi_init(&s_midi, NULL, &mc, &cb);
 
     functions[0] = &s_midi.function;
     s_backend = nyausb_backend_atmega32u4();

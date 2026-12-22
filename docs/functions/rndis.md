@@ -41,6 +41,9 @@ typedef struct nyausb_rndis_callbacks {
 } nyausb_rndis_callbacks_t;
 ```
 
+`config` и `callbacks` передаются в `nyausb_rndis_init(rndis, user, &cfg, &cb)`
+и копируются в объект; `frame_rx` задаётся в `cb` до инициализации.
+
 - `frame_rx` вызывается для каждого Ethernet-кадра (без RNDIS-заголовка),
   принятого от хоста по bulk OUT;
 - `link_up` (поле `nyausb_rndis_t`) — состояние линка для

@@ -123,8 +123,8 @@ static void msc_fail_simple(nyausb_msc_t *msc, uint8_t key, uint8_t asc)
 
 static bool msc_media_ready(nyausb_msc_t *msc)
 {
-    if (msc->config.dev.ready != NULL) {
-        return msc->config.dev.ready(msc->config.dev.user);
+    if (msc->callbacks.ready != NULL) {
+        return msc->callbacks.ready(msc->user);
     }
     return true;
 }
@@ -162,7 +162,7 @@ static void msc_fill_ascii(uint8_t *dst, uint16_t max_len,
 static bool msc_range_valid(const nyausb_msc_t *msc, uint32_t lba,
                             uint32_t blocks)
 {
-    uint32_t count = msc->config.dev.block_count;
+    uint32_t count = msc->config.block_count;
 
     if (lba >= count) {
         return false;
@@ -286,8 +286,8 @@ static uint8_t msc_scsi_dispatch(nyausb_msc_t *msc, const uint8_t *cb,
             msc_fail_simple(msc, SENSE_NOT_READY, ASC_MEDIUM_NOT_PRESENT);
             break;
         }
-        put_be32(&resp[0], msc->config.dev.block_count - 1u);
-        put_be32(&resp[4], (uint32_t)msc->config.dev.block_size);
+        put_be32(&resp[0], msc->config.block_count - 1u);
+        put_be32(&resp[4], (uint32_t)msc->config.block_size);
         msc_reply_static(msc, resp, 8u, host_len);
         break;
 
@@ -303,7 +303,7 @@ static uint8_t msc_scsi_dispatch(nyausb_msc_t *msc, const uint8_t *cb,
         }
         memset(resp, 0, 12u);
         resp[2] = 8u; /* capacity list length = 8 */
-        put_be32(&resp[4], msc->config.dev.block_count);
+        put_be32(&resp[4], msc->config.block_count);
         resp[8] = 2u; /* formatted media */
         msc_reply_static(msc, resp, 12u, host_len);
         break;
@@ -343,7 +343,7 @@ static uint8_t msc_scsi_dispatch(nyausb_msc_t *msc, const uint8_t *cb,
             msc_fail_simple(msc, SENSE_ILLEGAL_REQUEST, ASC_LBA_OUT_OF_RANGE);
             break;
         }
-        bytes = (uint32_t)blocks * (uint32_t)msc->config.dev.block_size;
+        bytes = (uint32_t)blocks * (uint32_t)msc->config.block_size;
         msc->cur_lba = lba;
         msc->cur_off = 0u;
         msc->data_total = (host_len < bytes) ? host_len : bytes;
@@ -370,9 +370,9 @@ static uint8_t msc_scsi_dispatch(nyausb_msc_t *msc, const uint8_t *cb,
             msc_fail_simple(msc, SENSE_ILLEGAL_REQUEST, ASC_LBA_OUT_OF_RANGE);
             break;
         }
-        bytes = (uint32_t)blocks * (uint32_t)msc->config.dev.block_size;
+        bytes = (uint32_t)blocks * (uint32_t)msc->config.block_size;
         msc->data_total = bytes;
-        if (msc->config.dev.write == NULL) {
+        if (msc->callbacks.write == NULL) {
             msc_fail_simple(msc, SENSE_DATA_PROTECT, ASC_WRITE_PROTECTED);
             break;
         }
@@ -412,8 +412,8 @@ static uint8_t msc_scsi_dispatch(nyausb_msc_t *msc, const uint8_t *cb,
             msc_fail_simple(msc, SENSE_ILLEGAL_REQUEST,
                             ASC_INVALID_FIELD_IN_CDB);
         } else {
-            if (msc->config.dev.flush != NULL) {
-                msc->config.dev.flush(msc->config.dev.user);
+            if (msc->callbacks.flush != NULL) {
+                msc->callbacks.flush(msc->user);
             }
         }
         break;
@@ -560,7 +560,7 @@ static void msc_schedule_in(nyausb_msc_t *msc)
 
     if (msc->opcode == SCSI_READ_10) {
         uint16_t filled = 0u;
-        uint16_t block_size = msc->config.dev.block_size;
+        uint16_t block_size = msc->config.block_size;
 
         while (filled < (uint16_t)want) {
             uint16_t space = (uint16_t)(block_size - msc->cur_off);
@@ -568,7 +568,7 @@ static void msc_schedule_in(nyausb_msc_t *msc)
             if (seg > space) {
                 seg = space;
             }
-            if (!msc->config.dev.read(msc->config.dev.user, msc->cur_lba,
+            if (!msc->callbacks.read(msc->user, msc->cur_lba,
                                       msc->cur_off, &msc->buf[filled], seg)) {
                 msc_in_read_failed(msc);
                 return;
@@ -691,7 +691,7 @@ static void msc_process_cbw(nyausb_msc_t *msc)
 static void msc_store_out_chunk(nyausb_msc_t *msc, uint16_t len)
 {
     uint16_t done = 0u;
-    uint16_t block_size = msc->config.dev.block_size;
+    uint16_t block_size = msc->config.block_size;
 
     if (msc->discard_out != 0u) {
         return;
@@ -703,7 +703,7 @@ static void msc_store_out_chunk(nyausb_msc_t *msc, uint16_t len)
         if (seg > space) {
             seg = space;
         }
-        if (!msc->config.dev.write(msc->config.dev.user, msc->cur_lba,
+        if (!msc->callbacks.write(msc->user, msc->cur_lba,
                                    msc->cur_off, &msc->buf[done], seg)) {
             msc_fail_simple(msc, SENSE_MEDIUM_ERROR, ASC_WRITE_ERROR);
             msc->discard_out = 1u;
@@ -745,13 +745,12 @@ static nyausb_status_t msc_describe(nyausb_function_t *fn,
                                     nyausb_desc_builder_t *builder)
 {
     nyausb_msc_t *msc = (nyausb_msc_t *)fn->ctx;
-    const nyausb_msc_blockdev_t *dev = &msc->config.dev;
     nyausb_ep_spec_t spec;
     nyausb_status_t status;
     uint8_t interface;
 
-    if (dev->block_count == 0u || dev->block_size == 0u ||
-        dev->block_size > 4096u || dev->read == NULL) {
+    if (msc->config.block_count == 0u || msc->config.block_size == 0u ||
+        msc->config.block_size > 4096u || msc->callbacks.read == NULL) {
         return NYAUSB_ERR_INVALID;
     }
     interface = nyausb_function_interface(fn, 0u);
@@ -926,7 +925,8 @@ static const nyausb_function_ops_t msc_ops = {
 /* ------------------------------------------------------------------------- */
 
 void nyausb_msc_init(nyausb_msc_t *msc, void *user,
-                     const nyausb_msc_config_t *config)
+                     const nyausb_msc_config_t *config,
+                     const nyausb_msc_callbacks_t *callbacks)
 {
     if (msc == NULL) {
         return;
@@ -937,6 +937,9 @@ void nyausb_msc_init(nyausb_msc_t *msc, void *user,
     msc->user = user;
     if (config != NULL) {
         msc->config = *config;
+    }
+    if (callbacks != NULL) {
+        msc->callbacks = *callbacks;
     }
 }
 

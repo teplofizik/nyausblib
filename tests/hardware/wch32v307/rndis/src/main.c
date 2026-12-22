@@ -79,8 +79,11 @@ int main(void)
     nyausb_rndis_config_defaults(&rc);
     memcpy(rc.mac, s_mac, 6u);
     rc.interface_string = rom_str("RNDIS");
-    nyausb_rndis_init(&s_rndis, NULL, &rc);
-    s_rndis.callbacks.frame_rx = cb_frame_rx;
+    nyausb_rndis_callbacks_t cb;
+
+    memset(&cb, 0, sizeof(cb));
+    cb.frame_rx = cb_frame_rx;
+    nyausb_rndis_init(&s_rndis, NULL, &rc, &cb);
     /* Keep link_up = 1: the RNDIS virtual Ethernet link is always present. */
 
     memset(&s_cfg, 0, sizeof(s_cfg));

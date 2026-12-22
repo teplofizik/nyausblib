@@ -22,14 +22,13 @@ API — `include/nyausb/avrisp.h`.
 ## Конфигурация
 
 ```c
-typedef struct nyausb_avrisp_isp {
-    void *user;
+typedef struct nyausb_avrisp_callbacks {
     uint8_t (*transfer)(void *user, uint8_t out);
     void (*set_reset)(void *user, bool asserted, uint8_t polarity);
     void (*set_sck)(void *user, uint8_t sck_duration);
     void (*enable)(void *user, bool enabled);
     void (*delay_ms)(void *user, uint16_t ms);
-} nyausb_avrisp_isp_t;
+} nyausb_avrisp_callbacks_t;
 ```
 
 - `transfer` — полно-дуплексный обмен одним байтом SPI (возвращает MISO);
@@ -46,7 +45,6 @@ typedef struct nyausb_avrisp_isp {
 
 ```c
 typedef struct nyausb_avrisp_config {
-    nyausb_avrisp_isp_t isp;
     nyausb_rom_t interface_string;
     uint8_t build_number_low;
     uint8_t build_number_high;
@@ -63,8 +61,9 @@ typedef struct nyausb_avrisp_config {
 
 `nyausb_avrisp_config_defaults(&cfg)` заполняет значения по умолчанию
 (SW 1.0, VTARGET 3.3 В, SCK index 6, RESET active-low, `poll_limit = 100000`).
-После этого приложение задаёт колбэки ISP и при необходимости переопределяет
-параметры.
+Callback-и ISP задаются отдельной структурой `nyausb_avrisp_callbacks_t` и
+передаются в `nyausb_avrisp_init()` вместе с конфигурацией; колбэки получают
+`user` из `init()`.
 
 ## Инициализация
 
@@ -75,15 +74,17 @@ static nyausb_device_t dev;
 static void app_init(void)
 {
     nyausb_avrisp_config_t cfg;
+    nyausb_avrisp_callbacks_t cb;
+
     nyausb_avrisp_config_defaults(&cfg);
-    cfg.isp.user = &board;
-    cfg.isp.transfer = board_spi_xfer;
-    cfg.isp.set_reset = board_set_reset;
-    cfg.isp.set_sck = board_set_sck;
-    cfg.isp.enable = board_spi_enable;
-    cfg.isp.delay_ms = board_delay_ms;
+    memset(&cb, 0, sizeof(cb));
+    cb.transfer = board_spi_xfer;
+    cb.set_reset = board_set_reset;
+    cb.set_sck = board_set_sck;
+    cb.enable = board_spi_enable;
+    cb.delay_ms = board_delay_ms;
     cfg.vtarget = 50;
-    nyausb_avrisp_init(&avrisp, NULL, &cfg);
+    nyausb_avrisp_init(&avrisp, &board, &cfg, &cb);
 
     nyausb_function_t *fns[] = { &avrisp.function };
     nyausb_init(&dev, backend, &device_cfg, fns, 1);

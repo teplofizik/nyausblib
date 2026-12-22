@@ -81,6 +81,7 @@ static void cb_frame_rx(nyausb_ncm_t *ncm, void *user,
 static void fixture_init(ncm_fixture_t *f)
 {
     nyausb_ncm_config_t nc;
+    nyausb_ncm_callbacks_t cb;
     static const uint8_t mac[6] = { 0x02u, 0x00u, 0x00u,
                                     0x12u, 0x09u, 0x01u };
 
@@ -90,8 +91,9 @@ static void fixture_init(ncm_fixture_t *f)
     memcpy(nc.mac, mac, 6u);
     nc.interface_string = rom_str("NCM");
     nc.link_bitrate = TEST_LINK_BITRATE;
-    nyausb_ncm_init(&f->ncm, f, &nc);
-    f->ncm.callbacks.frame_rx = cb_frame_rx;
+    memset(&cb, 0, sizeof(cb));
+    cb.frame_rx = cb_frame_rx;
+    nyausb_ncm_init(&f->ncm, f, &nc, &cb);
     f->fns[0] = &f->ncm.function;
     memset(&f->cfg, 0, sizeof(f->cfg));
     f->cfg.vid = 0x1209u;

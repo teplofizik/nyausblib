@@ -80,9 +80,12 @@ void app_main(void)
 
     memset(&mc, 0, sizeof(mc));
     mc.interface_string = rom_str("MIDI");
-    nyausb_midi_init(&s_midi, NULL, &mc);
-    s_midi.callbacks.in_done = cb_in_done;
-    s_midi.callbacks.out_ready = cb_out_ready;
+    nyausb_midi_callbacks_t cb;
+
+    memset(&cb, 0, sizeof(cb));
+    cb.in_done = cb_in_done;
+    cb.out_ready = cb_out_ready;
+    nyausb_midi_init(&s_midi, NULL, &mc, &cb);
 
     memset(&s_cfg, 0, sizeof(s_cfg));
     s_cfg.vid = 0x1209u;

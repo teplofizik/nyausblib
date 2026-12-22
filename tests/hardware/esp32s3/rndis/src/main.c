@@ -389,8 +389,11 @@ void app_main(void)
     nyausb_rndis_config_defaults(&rc);
     memcpy(rc.mac, mac, 6u);
     rc.interface_string = rom_str("RNDIS");
-    nyausb_rndis_init(&s_rndis, NULL, &rc);
-    s_rndis.callbacks.frame_rx = cb_frame_rx;
+    nyausb_rndis_callbacks_t cb;
+
+    memset(&cb, 0, sizeof(cb));
+    cb.frame_rx = cb_frame_rx;
+    nyausb_rndis_init(&s_rndis, NULL, &rc, &cb);
     /* Keep link_up = 1 (OID_GEN_MEDIA_CONNECT_STATUS = connected): the RNDIS
      * virtual Ethernet link is always up while USB is configured. Reporting
      * it down before Wi-Fi connects makes Windows mark the adapter as

@@ -118,7 +118,8 @@ struct nyausb_audio {
 void nyausb_audio_config_defaults(nyausb_audio_config_t *config);
 
 void nyausb_audio_init(nyausb_audio_t *audio, void *user,
-                       const nyausb_audio_config_t *config);
+                       const nyausb_audio_config_t *config,
+                       const nyausb_audio_callbacks_t *callbacks);
 
 bool nyausb_audio_playback_active(const nyausb_audio_t *audio);
 bool nyausb_audio_capture_active(const nyausb_audio_t *audio);

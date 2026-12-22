@@ -182,15 +182,18 @@ static void cb_set_report(nyausb_hid_t *hid, void *user, uint8_t report_type,
 static void fixture_init_cfg(hid_fixture_t *f, const nyausb_hid_config_t *hc,
                              bool with_callbacks)
 {
+    nyausb_hid_callbacks_t cb;
+
     memset(f, 0, sizeof(*f));
     mock_backend_init(&f->mock);
-    nyausb_hid_init(&f->hid, f, hc);
+    memset(&cb, 0, sizeof(cb));
     if (with_callbacks) {
-        f->hid.callbacks.in_done = cb_in_done;
-        f->hid.callbacks.out_ready = cb_out_ready;
-        f->hid.callbacks.get_report = cb_get_report;
-        f->hid.callbacks.set_report = cb_set_report;
+        cb.in_done = cb_in_done;
+        cb.out_ready = cb_out_ready;
+        cb.get_report = cb_get_report;
+        cb.set_report = cb_set_report;
     }
+    nyausb_hid_init(&f->hid, f, hc, with_callbacks ? &cb : NULL);
     f->fns[0] = &f->hid.function;
     f->cfg = make_config();
     CHECK_EQ(NYAUSB_OK,
@@ -368,7 +371,7 @@ static void test_hid_invalid_configs(void)
     hc = make_hid_config(NYAUSB_HID_SUBCLASS_NONE, NYAUSB_HID_PROTOCOL_NONE,
                          8u, 0u, 0u);
     hc.report_desc = empty;
-    nyausb_hid_init(&f.hid, &f, &hc);
+    nyausb_hid_init(&f.hid, &f, &hc, NULL);
     f.fns[0] = &f.hid.function;
     f.cfg = make_config();
     CHECK(nyausb_init(&f.dev, &f.mock.backend, &f.cfg, f.fns, 1u) !=
@@ -378,7 +381,7 @@ static void test_hid_invalid_configs(void)
     mock_backend_init(&f.mock);
     hc = make_hid_config(NYAUSB_HID_SUBCLASS_NONE, NYAUSB_HID_PROTOCOL_NONE,
                          0u, 0u, 0u);
-    nyausb_hid_init(&f.hid, &f, &hc);
+    nyausb_hid_init(&f.hid, &f, &hc, NULL);
     f.fns[0] = &f.hid.function;
     CHECK(nyausb_init(&f.dev, &f.mock.backend, &f.cfg, f.fns, 1u) !=
           NYAUSB_OK);
@@ -386,7 +389,7 @@ static void test_hid_invalid_configs(void)
     mock_backend_init(&f.mock);
     hc = make_hid_config(NYAUSB_HID_SUBCLASS_NONE, NYAUSB_HID_PROTOCOL_NONE,
                          65u, 0u, 0u);
-    nyausb_hid_init(&f.hid, &f, &hc);
+    nyausb_hid_init(&f.hid, &f, &hc, NULL);
     f.fns[0] = &f.hid.function;
     CHECK(nyausb_init(&f.dev, &f.mock.backend, &f.cfg, f.fns, 1u) !=
           NYAUSB_OK);
@@ -394,7 +397,7 @@ static void test_hid_invalid_configs(void)
     mock_backend_init(&f.mock);
     hc = make_hid_config(NYAUSB_HID_SUBCLASS_NONE, NYAUSB_HID_PROTOCOL_NONE,
                          8u, 65u, 0u);
-    nyausb_hid_init(&f.hid, &f, &hc);
+    nyausb_hid_init(&f.hid, &f, &hc, NULL);
     f.fns[0] = &f.hid.function;
     CHECK(nyausb_init(&f.dev, &f.mock.backend, &f.cfg, f.fns, 1u) !=
           NYAUSB_OK);
@@ -402,7 +405,7 @@ static void test_hid_invalid_configs(void)
     /* Invalid subclass/protocol combinations. */
     mock_backend_init(&f.mock);
     hc = make_hid_config(2u, 0u, 8u, 0u, 0u);
-    nyausb_hid_init(&f.hid, &f, &hc);
+    nyausb_hid_init(&f.hid, &f, &hc, NULL);
     f.fns[0] = &f.hid.function;
     CHECK(nyausb_init(&f.dev, &f.mock.backend, &f.cfg, f.fns, 1u) !=
           NYAUSB_OK);
@@ -410,7 +413,7 @@ static void test_hid_invalid_configs(void)
     mock_backend_init(&f.mock);
     hc = make_hid_config(NYAUSB_HID_SUBCLASS_NONE,
                          NYAUSB_HID_PROTOCOL_KEYBOARD, 8u, 0u, 0u);
-    nyausb_hid_init(&f.hid, &f, &hc);
+    nyausb_hid_init(&f.hid, &f, &hc, NULL);
     f.fns[0] = &f.hid.function;
     CHECK(nyausb_init(&f.dev, &f.mock.backend, &f.cfg, f.fns, 1u) !=
           NYAUSB_OK);
@@ -528,9 +531,10 @@ static void test_hid_class_requests(void)
              vhost_control(&f.dev, &f.mock, RT_CLASS_IF_OUT, HID_SET_REPORT,
                            0x0200u, 0u, 2u, short_data, 2u, &r));
 
-    /* With callbacks: GET_REPORT fills control buffer. */
-    f.hid.callbacks.get_report = cb_get_report;
-    f.hid.callbacks.set_report = cb_set_report;
+    /* Reinitialize with callbacks: GET_REPORT fills control buffer. */
+    fixture_deinit(&f);
+    fixture_init(&f, true);
+    enumerate_configured(&f);
     f.get_report_len = 4u;
     CHECK_EQ(NYAUSB_OK,
              vhost_control(&f.dev, &f.mock, RT_CLASS_IF_IN, HID_GET_REPORT,
@@ -771,10 +775,12 @@ static void test_hid_composite(void)
                           NYAUSB_HID_PROTOCOL_MOUSE, 8u, 0u, 10u);
     hc2.report_desc = rom_bytes(test_report_desc2,
                                 (uint16_t)sizeof(test_report_desc2));
-    nyausb_hid_init(&hid1, &cb1, &hc1);
-    nyausb_hid_init(&hid2, &cb2, &hc2);
-    hid1.callbacks.in_done = cb_in_done;
-    hid2.callbacks.in_done = cb_in_done;
+    nyausb_hid_callbacks_t hcb;
+
+    memset(&hcb, 0, sizeof(hcb));
+    hcb.in_done = cb_in_done;
+    nyausb_hid_init(&hid1, &cb1, &hc1, &hcb);
+    nyausb_hid_init(&hid2, &cb2, &hc2, &hcb);
     fns[0] = &hid1.function;
     fns[1] = &hid2.function;
     cfg = make_config();

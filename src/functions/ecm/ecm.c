@@ -412,7 +412,8 @@ void nyausb_ecm_config_defaults(nyausb_ecm_config_t *config)
 }
 
 void nyausb_ecm_init(nyausb_ecm_t *ecm, void *user,
-                     const nyausb_ecm_config_t *config)
+                     const nyausb_ecm_config_t *config,
+                     const nyausb_ecm_callbacks_t *callbacks)
 {
     static const char hex[] = "0123456789ABCDEF";
     uint8_t i;
@@ -428,6 +429,9 @@ void nyausb_ecm_init(nyausb_ecm_t *ecm, void *user,
         ecm->config = *config;
     } else {
         nyausb_ecm_config_defaults(&ecm->config);
+    }
+    if (callbacks != NULL) {
+        ecm->callbacks = *callbacks;
     }
     ecm->link_up = 1u;
     ecm->comm_interface = 0xFFu;

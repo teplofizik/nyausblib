@@ -82,7 +82,7 @@ int main(void)
     s_cfg.product = rom_str("nyausb CDC ACM");
     s_cfg.serial = rom_str("STM32F4-CDC");
 
-    nyausb_cdc_acm_init(&s_cdc, NULL);
+    nyausb_cdc_acm_init(&s_cdc, NULL, NULL, NULL);
     functions[0] = &s_cdc.function;
 
     s_backend = nyausb_backend_stm32f4();

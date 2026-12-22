@@ -103,6 +103,11 @@
 
 ## Документация
 
+Единая конвенция API функций (`*_config_t`, `*_callbacks_t`,
+`*_init(obj, user, config, callbacks)`), общая идентификация устройства
+в `nyausb_device_config_t` и абстракция строк/дескрипторов через
+`nyausb_rom_t` описаны в [docs/architecture.md](docs/architecture.md).
+
 - [Архитектура](docs/architecture.md)
 - [ADR 0001: переносимое ядро и бэкенд контроллера](docs/adr/0001-portable-core-controller-backend.md)
 - [Руководство по портированию и conformance-набор](docs/porting.md)

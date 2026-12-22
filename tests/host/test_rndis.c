@@ -58,6 +58,7 @@ static void cb_frame_rx(nyausb_rndis_t *r, void *user,
 static void fixture_init(rndis_fixture_t *f)
 {
     nyausb_rndis_config_t rc;
+    nyausb_rndis_callbacks_t cb;
     static const uint8_t mac[6] = { 0x02u, 0x00u, 0x00u,
                                     0x12u, 0x09u, 0x01u };
 
@@ -66,8 +67,9 @@ static void fixture_init(rndis_fixture_t *f)
     nyausb_rndis_config_defaults(&rc);
     memcpy(rc.mac, mac, 6u);
     rc.interface_string = rom_str("RNDIS");
-    nyausb_rndis_init(&f->rndis, f, &rc);
-    f->rndis.callbacks.frame_rx = cb_frame_rx;
+    memset(&cb, 0, sizeof(cb));
+    cb.frame_rx = cb_frame_rx;
+    nyausb_rndis_init(&f->rndis, f, &rc, &cb);
     f->fns[0] = &f->rndis.function;
     memset(&f->cfg, 0, sizeof(f->cfg));
     f->cfg.vid = 0x1209u;

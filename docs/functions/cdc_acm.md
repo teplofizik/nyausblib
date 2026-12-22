@@ -52,10 +52,15 @@
 static nyausb_cdc_acm_t cdc;
 static nyausb_device_t dev;
 
-nyausb_cdc_acm_init(&cdc, &app_ctx);
-cdc.callbacks.rx_ready = on_cdc_rx;          /* необязательно */
-cdc.callbacks.line_state = on_line_state;    /* необязательно */
-cdc.interface_string = nyausb_rom_ram("CDC Port", 8u); /* необязательно */
+nyausb_cdc_acm_config_t cdc_cfg;
+nyausb_cdc_acm_callbacks_t cdc_cb;
+
+memset(&cdc_cfg, 0, sizeof(cdc_cfg));
+memset(&cdc_cb, 0, sizeof(cdc_cb));
+cdc_cfg.interface_string = nyausb_rom_ram("CDC Port", 8u); /* необязательно */
+cdc_cb.rx_ready = on_cdc_rx;          /* необязательно */
+cdc_cb.line_state = on_line_state;    /* необязательно */
+nyausb_cdc_acm_init(&cdc, &app_ctx, &cdc_cfg, &cdc_cb);
 
 static nyausb_function_t *const functions[] = { &cdc.function };
 

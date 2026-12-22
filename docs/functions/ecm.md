@@ -27,6 +27,9 @@ typedef struct nyausb_ecm_callbacks {
 } nyausb_ecm_callbacks_t;
 ```
 
+`config` и `callbacks` передаются в `nyausb_ecm_init(ecm, user, &cfg, &cb)` и
+копируются в объект; `frame_rx` задаётся в `cb` до инициализации.
+
 - `frame_rx` вызывается для каждого Ethernet-кадра (без FCS), принятого от
   хоста по bulk OUT (один кадр на USB-трансфер);
 - `nyausb_ecm_send(ecm, frame, len)` — отправить Ethernet-кадр (14..1514

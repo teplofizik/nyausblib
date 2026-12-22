@@ -115,17 +115,22 @@ static void cb_notify_done(nyausb_cdc_acm_t *cdc, void *user,
 
 static void fixture_init_with_string(cdc_fixture_t *f, const char *iface_str)
 {
+    nyausb_cdc_acm_config_t cc;
+    nyausb_cdc_acm_callbacks_t cb;
+
     memset(f, 0, sizeof(*f));
     mock_backend_init(&f->mock);
-    nyausb_cdc_acm_init(&f->cdc, f);
-    f->cdc.callbacks.line_state = cb_line_state;
-    f->cdc.callbacks.line_coding = cb_line_coding;
-    f->cdc.callbacks.rx_ready = cb_rx_ready;
-    f->cdc.callbacks.tx_done = cb_tx_done;
-    f->cdc.callbacks.notify_done = cb_notify_done;
+    memset(&cc, 0, sizeof(cc));
+    memset(&cb, 0, sizeof(cb));
     if (iface_str != NULL) {
-        f->cdc.interface_string = rom_str(iface_str);
+        cc.interface_string = rom_str(iface_str);
     }
+    cb.line_state = cb_line_state;
+    cb.line_coding = cb_line_coding;
+    cb.rx_ready = cb_rx_ready;
+    cb.tx_done = cb_tx_done;
+    cb.notify_done = cb_notify_done;
+    nyausb_cdc_acm_init(&f->cdc, f, &cc, &cb);
     f->fns[0] = &f->cdc.function;
     f->cfg = make_config();
     CHECK_EQ(NYAUSB_OK,
@@ -828,7 +833,7 @@ static void test_cdc_composite_and_reset(void)
     memset(&f, 0, sizeof(f));
     mock_backend_init(&f.mock);
     test_function_setup(&f.tctx, &f.tfn);
-    nyausb_cdc_acm_init(&f.cdc, NULL);
+    nyausb_cdc_acm_init(&f.cdc, NULL, NULL, NULL);
     f.fns[0] = &f.tfn;
     f.fns[1] = &f.cdc.function;
     f.cfg = make_config();

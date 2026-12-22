@@ -34,7 +34,8 @@ typedef struct nyausb_midi_callbacks {
 } nyausb_midi_callbacks_t;
 
 void nyausb_midi_init(nyausb_midi_t *midi, void *user,
-                      const nyausb_midi_config_t *config);
+                      const nyausb_midi_config_t *config,
+                      const nyausb_midi_callbacks_t *callbacks);
 nyausb_status_t nyausb_midi_write(nyausb_midi_t *midi, const void *data,
                                   uint16_t len);
 bool nyausb_midi_is_configured(const nyausb_midi_t *midi);
@@ -53,11 +54,14 @@ bool nyausb_midi_in_busy(const nyausb_midi_t *midi);
 
 ```c
 static nyausb_midi_t midi;
+nyausb_midi_callbacks_t cb;
+
 memset(&mc, 0, sizeof(mc));
 mc.interface_string = rom_str("MIDI");
-nyausb_midi_init(&midi, NULL, &mc);
-midi.callbacks.in_done = cb_in_done;
-midi.callbacks.out_ready = cb_out_ready;
+memset(&cb, 0, sizeof(cb));
+cb.in_done = cb_in_done;
+cb.out_ready = cb_out_ready;
+nyausb_midi_init(&midi, NULL, &mc, &cb);
 nyausb_function_t *functions[] = { &midi.function };
 nyausb_init(&dev, backend, &cfg, functions, 1);
 ```

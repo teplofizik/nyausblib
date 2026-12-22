@@ -135,11 +135,14 @@ int main(void)
     hc.in_max_packet = 8u;
     hc.out_max_packet = 8u;
     hc.interval = 10u;
-    nyausb_hid_init(&s_hid, NULL, &hc);
-    s_hid.callbacks.in_done = cb_in_done;
-    s_hid.callbacks.out_ready = cb_out_ready;
-    s_hid.callbacks.get_report = cb_get_report;
-    s_hid.callbacks.set_report = cb_set_report;
+    nyausb_hid_callbacks_t cb;
+
+    memset(&cb, 0, sizeof(cb));
+    cb.in_done = cb_in_done;
+    cb.out_ready = cb_out_ready;
+    cb.get_report = cb_get_report;
+    cb.set_report = cb_set_report;
+    nyausb_hid_init(&s_hid, NULL, &hc, &cb);
     functions[0] = &s_hid.function;
 
     s_backend = nyausb_backend_atmega32u4();

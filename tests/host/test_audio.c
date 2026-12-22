@@ -86,6 +86,7 @@ static void cb_control(nyausb_audio_t *a, void *user, bool capture_path,
 static void fixture_init(audio_fixture_t *f)
 {
     nyausb_audio_config_t ac;
+    nyausb_audio_callbacks_t cb;
 
     memset(f, 0, sizeof(*f));
     mock_backend_init(&f->mock);
@@ -94,10 +95,11 @@ static void fixture_init(audio_fixture_t *f)
     ac.interface_string = rom_str("Audio");
     ac.playback_string = rom_str("Speakers");
     ac.capture_string = rom_str("Microphone");
-    nyausb_audio_init(&f->audio, f, &ac);
-    f->audio.callbacks.playback = cb_playback;
-    f->audio.callbacks.capture = cb_capture;
-    f->audio.callbacks.control_changed = cb_control;
+    memset(&cb, 0, sizeof(cb));
+    cb.playback = cb_playback;
+    cb.capture = cb_capture;
+    cb.control_changed = cb_control;
+    nyausb_audio_init(&f->audio, f, &ac, &cb);
     f->fns[0] = &f->audio.function;
     memset(&f->cfg, 0, sizeof(f->cfg));
     f->cfg.vid = 0x1209u;

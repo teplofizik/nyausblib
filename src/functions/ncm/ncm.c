@@ -712,7 +712,8 @@ void nyausb_ncm_config_defaults(nyausb_ncm_config_t *config)
 }
 
 void nyausb_ncm_init(nyausb_ncm_t *ncm, void *user,
-                     const nyausb_ncm_config_t *config)
+                     const nyausb_ncm_config_t *config,
+                     const nyausb_ncm_callbacks_t *callbacks)
 {
     static const char hex[] = "0123456789ABCDEF";
     uint8_t i;
@@ -729,6 +730,9 @@ void nyausb_ncm_init(nyausb_ncm_t *ncm, void *user,
         ncm->config = *config;
     } else {
         nyausb_ncm_config_defaults(&ncm->config);
+    }
+    if (callbacks != NULL) {
+        ncm->callbacks = *callbacks;
     }
     dg = ncm->config.max_datagrams;
     if (dg == 0u) {

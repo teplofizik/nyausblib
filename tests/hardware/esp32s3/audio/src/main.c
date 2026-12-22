@@ -482,10 +482,13 @@ void app_main(void)
     ac.playback_channels = PLAY_CHANNELS;
     ac.capture_channels = CAP_CHANNELS;
     ac.sample_rate = AUDIO_SAMPLE_RATE;
-    nyausb_audio_init(&s_audio, NULL, &ac);
-    s_audio.callbacks.playback = cb_playback;
-    s_audio.callbacks.capture = cb_capture;
-    s_audio.callbacks.control_changed = cb_control;
+    nyausb_audio_callbacks_t cb;
+
+    memset(&cb, 0, sizeof(cb));
+    cb.playback = cb_playback;
+    cb.capture = cb_capture;
+    cb.control_changed = cb_control;
+    nyausb_audio_init(&s_audio, NULL, &ac, &cb);
     s_audio.play_volume = 0; /* middle of UAC volume range (safe initial) */
 
     amp_gpio_init();

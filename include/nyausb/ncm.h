@@ -95,7 +95,8 @@ struct nyausb_ncm {
 void nyausb_ncm_config_defaults(nyausb_ncm_config_t *config);
 
 void nyausb_ncm_init(nyausb_ncm_t *ncm, void *user,
-                     const nyausb_ncm_config_t *config);
+                     const nyausb_ncm_config_t *config,
+                     const nyausb_ncm_callbacks_t *callbacks);
 
 /* Queue one Ethernet frame (14..NYAUSB_NCM_FRAME_MAX bytes) device -> host. */
 nyausb_status_t nyausb_ncm_send(nyausb_ncm_t *ncm,

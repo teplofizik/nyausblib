@@ -112,12 +112,13 @@ struct nyausb_hid {
 };
 
 /*
- * Initialize the function object with the supplied configuration.
- * Call before nyausb_init(); callbacks may be set after this call and before
+ * Initialize the function object with the supplied configuration and
+ * callbacks (both are copied; either pointer may be NULL). Call before
  * nyausb_init(). Pass &hid->function in the function list.
  */
 void nyausb_hid_init(nyausb_hid_t *hid, void *user,
-                     const nyausb_hid_config_t *config);
+                     const nyausb_hid_config_t *config,
+                     const nyausb_hid_callbacks_t *callbacks);
 
 /*
  * Queue one input report for the interrupt IN endpoint. Returns NYAUSB_OK

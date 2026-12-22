@@ -67,6 +67,11 @@ typedef struct nyausb_cdc_line_coding {
 
 typedef struct nyausb_cdc_acm nyausb_cdc_acm_t;
 
+typedef struct nyausb_cdc_acm_config {
+    /* Optional UTF-8 interface string for both interfaces (size 0 = none). */
+    nyausb_rom_t interface_string;
+} nyausb_cdc_acm_config_t;
+
 typedef struct nyausb_cdc_acm_callbacks {
     /* DTR/RTS changed via SET_CONTROL_LINE_STATE. */
     void (*line_state)(nyausb_cdc_acm_t *cdc, void *user,
@@ -88,10 +93,8 @@ struct nyausb_cdc_acm {
     nyausb_function_t function;
 
     void *user;
+    nyausb_cdc_acm_config_t config;
     nyausb_cdc_acm_callbacks_t callbacks;
-
-    /* Optional UTF-8 interface string for both interfaces (size 0 = none). */
-    nyausb_rom_t interface_string;
 
     /* internal */
     uint8_t interface_string_index;
@@ -126,10 +129,12 @@ struct nyausb_cdc_acm {
 
 /*
  * Initialize the function object and its default state (115200 8N1).
- * Call before nyausb_init(); callbacks and interface_string may be set after
- * this call and before nyausb_init(). Pass &cdc->function to nyausb_init().
+ * Call before nyausb_init(); config and callbacks are copied into the object
+ * (either pointer may be NULL). Pass &cdc->function to nyausb_init().
  */
-void nyausb_cdc_acm_init(nyausb_cdc_acm_t *cdc, void *user);
+void nyausb_cdc_acm_init(nyausb_cdc_acm_t *cdc, void *user,
+                         const nyausb_cdc_acm_config_t *config,
+                         const nyausb_cdc_acm_callbacks_t *callbacks);
 
 /*
  * Queue application data for transmission. Returns the number of bytes

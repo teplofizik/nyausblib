@@ -55,7 +55,8 @@ struct nyausb_midi {
 };
 
 void nyausb_midi_init(nyausb_midi_t *midi, void *user,
-                      const nyausb_midi_config_t *config);
+                      const nyausb_midi_config_t *config,
+                      const nyausb_midi_callbacks_t *callbacks);
 
 /*
  * Queue one bulk IN packet of USB-MIDI event packets. len must be a non-zero

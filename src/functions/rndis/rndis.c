@@ -900,7 +900,8 @@ void nyausb_rndis_config_defaults(nyausb_rndis_config_t *config)
 }
 
 void nyausb_rndis_init(nyausb_rndis_t *rndis, void *user,
-                       const nyausb_rndis_config_t *config)
+                       const nyausb_rndis_config_t *config,
+                       const nyausb_rndis_callbacks_t *callbacks)
 {
     if (rndis == NULL) {
         return;
@@ -913,6 +914,9 @@ void nyausb_rndis_init(nyausb_rndis_t *rndis, void *user,
         rndis->config = *config;
     } else {
         nyausb_rndis_config_defaults(&rndis->config);
+    }
+    if (callbacks != NULL) {
+        rndis->callbacks = *callbacks;
     }
     rndis->max_transfer_size = (rndis->config.max_transfer_size != 0u) ?
         rndis->config.max_transfer_size : (uint32_t)NYAUSB_RNDIS_BUFFER_SIZE;

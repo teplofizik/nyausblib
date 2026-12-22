@@ -129,6 +129,7 @@ static void fixture_init_with(msc_fixture_t *f, bool allow_write,
                               bool with_iface_string)
 {
     nyausb_msc_config_t mc;
+    nyausb_msc_callbacks_t cb;
     unsigned int i;
     unsigned int j;
 
@@ -142,20 +143,20 @@ static void fixture_init_with(msc_fixture_t *f, bool allow_write,
     }
     mock_backend_init(&f->mock);
     memset(&mc, 0, sizeof(mc));
-    mc.dev.user = f;
-    mc.dev.block_count = MSC_BLOCKS;
-    mc.dev.block_size = MSC_BLOCK_SIZE;
-    mc.dev.ready = disk_ready;
-    mc.dev.read = disk_read;
-    mc.dev.write = allow_write ? disk_write : NULL;
-    mc.dev.flush = disk_flush;
+    mc.block_count = MSC_BLOCKS;
+    mc.block_size = MSC_BLOCK_SIZE;
     mc.vendor = rom_str("NyaUSB");
     mc.product = rom_str("NyaUSB RAM Disk");
     mc.revision = rom_str("1.0");
     if (with_iface_string) {
         mc.interface_string = rom_str("MSC Disk");
     }
-    nyausb_msc_init(&f->msc, f, &mc);
+    memset(&cb, 0, sizeof(cb));
+    cb.ready = disk_ready;
+    cb.read = disk_read;
+    cb.write = allow_write ? disk_write : NULL;
+    cb.flush = disk_flush;
+    nyausb_msc_init(&f->msc, f, &mc, &cb);
     f->fns[0] = &f->msc.function;
     f->cfg = make_config();
     CHECK_EQ(NYAUSB_OK,

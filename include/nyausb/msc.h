@@ -40,20 +40,18 @@ extern "C" {
  * read is required. write == NULL means read-only media (WRITE(10) fails
  * with DATA PROTECT sense). ready/flush are optional.
  */
-typedef struct nyausb_msc_blockdev {
-    void *user;
-    uint32_t block_count; /* number of logical blocks, >= 1 */
-    uint16_t block_size;  /* bytes per block, 1..4096 */
+typedef struct nyausb_msc_callbacks {
     bool (*ready)(void *user);
     bool (*read)(void *user, uint32_t lba, uint16_t offset, void *buf,
                  uint16_t len);
     bool (*write)(void *user, uint32_t lba, uint16_t offset,
                   const void *buf, uint16_t len);
     void (*flush)(void *user);
-} nyausb_msc_blockdev_t;
+} nyausb_msc_callbacks_t;
 
 typedef struct nyausb_msc_config {
-    nyausb_msc_blockdev_t dev;
+    uint32_t block_count; /* number of logical blocks, >= 1 */
+    uint16_t block_size;  /* bytes per block, 1..4096 */
 
     /* INQUIRY strings (ASCII, truncated/padded with spaces; optional). */
     nyausb_rom_t vendor;   /* up to 8 chars */
@@ -72,6 +70,7 @@ struct nyausb_msc {
 
     void *user;
     nyausb_msc_config_t config;
+    nyausb_msc_callbacks_t callbacks;
 
     /* internal */
     uint8_t interface_string_index;
@@ -104,7 +103,8 @@ struct nyausb_msc {
 };
 
 void nyausb_msc_init(nyausb_msc_t *msc, void *user,
-                     const nyausb_msc_config_t *config);
+                     const nyausb_msc_config_t *config,
+                     const nyausb_msc_callbacks_t *callbacks);
 
 bool nyausb_msc_is_configured(const nyausb_msc_t *msc);
 

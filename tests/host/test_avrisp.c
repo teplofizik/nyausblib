@@ -169,16 +169,17 @@ static void sim_delay(void *user, uint16_t ms)
 static void fixture_init(avrisp_fixture_t *f)
 {
     nyausb_avrisp_config_t ac;
+    nyausb_avrisp_callbacks_t cb;
 
     memset(f, 0, sizeof(*f));
     mock_backend_init(&f->mock);
     nyausb_avrisp_config_defaults(&ac);
-    ac.isp.user = &f->sim;
-    ac.isp.transfer = sim_transfer;
-    ac.isp.set_reset = sim_reset;
-    ac.isp.set_sck = sim_sck;
-    ac.isp.enable = sim_enable;
-    ac.isp.delay_ms = sim_delay;
+    memset(&cb, 0, sizeof(cb));
+    cb.transfer = sim_transfer;
+    cb.set_reset = sim_reset;
+    cb.set_sck = sim_sck;
+    cb.enable = sim_enable;
+    cb.delay_ms = sim_delay;
     ac.interface_string = rom_str("AVRISP");
     ac.build_number_low = 4u;
     ac.build_number_high = 5u;
@@ -190,7 +191,7 @@ static void fixture_init(avrisp_fixture_t *f)
     ac.reset_polarity = 1u;
     ac.discharge_delay = 7u;
     ac.poll_limit = 8u;
-    nyausb_avrisp_init(&f->avr, f, &ac);
+    nyausb_avrisp_init(&f->avr, &f->sim, &ac, &cb);
     f->fns[0] = &f->avr.function;
     memset(&f->cfg, 0, sizeof(f->cfg));
     f->cfg.vid = 0x03EBu;

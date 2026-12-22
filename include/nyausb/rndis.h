@@ -89,7 +89,8 @@ struct nyausb_rndis {
 void nyausb_rndis_config_defaults(nyausb_rndis_config_t *config);
 
 void nyausb_rndis_init(nyausb_rndis_t *rndis, void *user,
-                       const nyausb_rndis_config_t *config);
+                       const nyausb_rndis_config_t *config,
+                       const nyausb_rndis_callbacks_t *callbacks);
 
 /* Queue one Ethernet frame (device -> host) for bulk IN. */
 nyausb_status_t nyausb_rndis_send(nyausb_rndis_t *rndis,

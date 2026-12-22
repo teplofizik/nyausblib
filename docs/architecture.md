@@ -135,6 +135,38 @@ API и классы чужого стека.
 - занимать процессор ожиданием завершения трансфера;
 - использовать `malloc/free`, printf и платформенные заголовки.
 
+### Конвенция API функций
+
+Общее у всех классов — только идентификация устройства:
+`nyausb_device_config_t` (`vid`, `pid`, `bcd_device`, class/subclass/protocol,
+`max_power`, `manufacturer`/`product`/`serial`/`configuration`). VID/PID и
+серийный номер не дублируются в конфигурациях функций; строки задаются
+источниками `nyausb_rom_t` (RAM, PROGMEM или собственный `read` из
+OTP/настроек; длина строки должна быть известна до `nyausb_init()`).
+
+Каждая функция следует одной конвенции:
+
+- `nyausb_<class>_config_t` — статические параметры класса и ROM-источники
+  строк/дескрипторов (report descriptor, INQUIRY-строки, геометрия носителя,
+  MAC и т.п.);
+- `nyausb_<class>_callbacks_t` — таблица callback-ов: события класса,
+  провайдеры данных (блочное устройство MSC, Ethernet-кадры RNDIS/NCM/ECM)
+  и/или аппаратные операции (ISP-интерфейс AVRISP);
+- `nyausb_<class>_init(obj, user, config, callbacks)` — инициализация до
+  `nyausb_init()`; `config` и `callbacks` копируются в объект. Присваивать
+  callback-и после `init()` не требуется; `NULL` допустим для необязательных
+  частей в соответствии с документацией конкретной функции;
+- публичные функции данных/управления `nyausb_<class>_...` и предикаты
+  состояния (`is_configured`, `*_busy` и т.п.);
+- callback-и вызываются в task-контексте, получают `user` из `init()` и
+  указатель на объект функции; они не должны блокировать `nyausb_task()`.
+
+Аппаратная зависимость класса выражается callback-ами, а не знанием пинов:
+например, AVRISP получает `nyausb_avrisp_callbacks_t` с семантическими
+операциями `transfer`, `set_reset(asserted, polarity)`, `set_sck`, `enable`,
+`delay_ms`; прошивка платы отображает их на свои GPIO/SPI. Аналогично MSC
+получает `ready/read/write/flush`, а сетевые классы — `frame_rx`.
+
 ### Бэкенд
 
 Бэкенд отвечает за:
