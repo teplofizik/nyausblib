@@ -222,6 +222,18 @@ STM32F1, ATmega32U4) или `0x81` (ESP32-S3, STM32F4). Пройдены:
   (`pyusb` сам ZLP не отправляет, нужен явный zero-length `write`);
 - финальный `SIGN_ON` — `AVRISP TEST PASS`.
 
-Для реального таргета приложению нужно реализовать `transfer` поверх
-аппаратного или программного SPI и корректно управлять RESET/SCK; на STM32/
+Тот же набор проверок вынесен в `tools/host/avrisp_smoke.py`:
+
+```sh
+python tools/host/avrisp_smoke.py --vid 0x1209 --pid 0x0007
+```
+
+На Windows (ESP32-S3, `ESP32S3-AVRISP`, `1209:0007`) скрипт пройден через
+`pyusb`/WinUSB (драйвер WinUSB для `1209:0007` ставится Zadig, нужна x64
+`libusb-1.0.dll`): `SIGN_ON`, параметры, `SET/GET_PARAMETER`, signature
+`1E 95 0F`, программирование/чтение flash и EEPROM, `SPI_MULTI`, chip erase,
+256-байтное чтение, 61-байтный ответ с ZLP и full-size команда с ZLP — все
+проверки PASS, итог `AVRISP TEST PASS`. Это по-прежнему встроенный эмулятор
+AVR-таргета; для реального таргета приложению нужно реализовать `transfer`
+поверх аппаратного или программного SPI и корректно управлять RESET/SCK; на STM32/
 ESP32/WCH это обычно GPIO + SPI, на AVR — USART в SPI-режиме или bit-bang.
