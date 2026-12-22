@@ -254,7 +254,7 @@ port/soc/at32f403a/  SoC-обвязка AT32F403A (HICK 48 МГц + ACC, PA11/PA
 port/soc/k1986be92fi/ SoC-обвязка K1986BE92FI (HSE 8 МГц ×6 USB_PLL = 48 МГц, MDR USB, NVIC USB_IRQn)
 port/soc/atmega32u4/ SoC-обвязка ATmega32U4 (PLL 48 МГц, USB_GEN/USB_COM)
 port/soc/wch32v307/  SoC-обвязка CH32V307 (WCH USBFS, RCC, PFIC/NVIC)
-tools/host/          conformance_usb.py (pyusb), cdc_echo.py (pyserial), hid_smoke.py (Windows HID API), avrisp_smoke.py (pyusb V2)
+tools/host/          conformance_usb.py (pyusb), cdc_echo.py (pyserial), hid_smoke.py (Windows HID API), avrisp_smoke.py (pyusb V2), avrisp_probe.py (реальный AVR)
 docs/                архитектура, ADR, портирование, описание функций
 ```
 
@@ -342,7 +342,15 @@ MSC — `usb-storage`, `/dev/sda`, RAM-диск 16×512 (начальный па
 SPI_MULTI). HID на ESP32-S3 также прошёл `hidraw`-тест на RPi. На Windows
 (ESP32-S3, `1209:0007`, WinUSB + x64 `libusb-1.0.dll`) V2-набор подтверждён
 скриптом `python tools/host/avrisp_smoke.py --vid 0x1209 --pid 0x0007`
-(`AVRISP TEST PASS`). Подробности —
+(`AVRISP TEST PASS`).
+
+Прошивка с **реальными ISP-пинами** `tests/hardware/esp32s3/avrisp_hw`
+(bit-bang SPI + RESET: GPIO4=SCK, GPIO5=MOSI, GPIO6=MISO, GPIO7=RESET)
+проверена на Arduino Nano (ATmega328P 5 В через делитель 1к/2к на MISO):
+`python tools/host/avrisp_probe.py` читает signature `1E 95 0F`, fuses
+`FF DA FD` и flash; полный цикл (бэкап 32 КБ, chip erase, страничное
+программирование, verify, восстановление исходного flash) проходит.
+Подробности —
 в [docs/functions/msc.md](docs/functions/msc.md),
 [docs/functions/midi.md](docs/functions/midi.md),
 [docs/functions/avrisp.md](docs/functions/avrisp.md).

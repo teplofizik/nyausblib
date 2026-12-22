@@ -233,7 +233,32 @@ python tools/host/avrisp_smoke.py --vid 0x1209 --pid 0x0007
 `libusb-1.0.dll`): `SIGN_ON`, параметры, `SET/GET_PARAMETER`, signature
 `1E 95 0F`, программирование/чтение flash и EEPROM, `SPI_MULTI`, chip erase,
 256-байтное чтение, 61-байтный ответ с ZLP и full-size команда с ZLP — все
-проверки PASS, итог `AVRISP TEST PASS`. Это по-прежнему встроенный эмулятор
-AVR-таргета; для реального таргета приложению нужно реализовать `transfer`
+проверки PASS, итог `AVRISP TEST PASS`. Это проверка USB/V2-протокола со
+встроенным эмулятором AVR-таргета.
+
+### Реальный AVR-таргет (ESP32-S3 GPIO ISP)
+
+`tests/hardware/esp32s3/avrisp_hw` — та же функция `nyausb::avrisp`, но
+ISP-колбэки подключены к реальным пинам ESP32-S3 (bit-bang SPI mode 0 +
+RESET): `SCK=GPIO4`, `MOSI=GPIO5`, `MISO=GPIO6`, `RESET=GPIO7`; частота SCK
+берётся из таблицы `SCK_DURATION` (Атмеловская таблица частот), но bit-bang
+ограничен ~200 кГц. Сборка/прошивка — PlatformIO (ESP-IDF, как `avrisp`):
+
+```sh
+pio run -d tests/hardware/esp32s3/avrisp_hw -e esp32s3
+pio run -d tests/hardware/esp32s3/avrisp_hw -e esp32s3 -t upload
+python tools/host/avrisp_probe.py --vid 0x1209 --pid 0x0007
+```
+
+Подключение к Arduino Nano (ATmega328P, 5 В): `GPIO4→D13 (SCK)`,
+`GPIO5→D11 (MOSI)`, `GPIO6←D12 (MISO)` через делитель 1 кОм / 2 кОм
+(5 В → 3.3 В), `GPIO7→RESET`, общий GND; питание Nano — 5 В с ESP32-S3.
+Проверено на Arduino Nano: `SIGN_ON`, `ENTER_PROGMODE_ISP` (синхронизация
+`AC 53 00 00`), signature `1E 95 0F` (команда `30 00 <addr> 00`), fuse
+low/high/ext `FF/DA/FD`, lock `FF`; полное чтение flash 32 КБ (бэкап
+`nano_flash_backup.bin`), `CHIP_ERASE_ISP` (`AC 80 00 00`), страничное
+программирование (128-байтные страницы, `PROG_MODE=0x91`, commit page),
+verify тестового паттерна и восстановление исходных 32 КБ с побайтовой
+проверкой — всё PASS. Для реального таргета приложению нужно реализовать `transfer`
 поверх аппаратного или программного SPI и корректно управлять RESET/SCK; на STM32/
 ESP32/WCH это обычно GPIO + SPI, на AVR — USART в SPI-режиме или bit-bang.
