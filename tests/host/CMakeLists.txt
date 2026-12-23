@@ -76,6 +76,12 @@ set_target_properties(nyausb_avrisp_tests PROPERTIES C_EXTENSIONS OFF)
 nyausb_enable_warnings(nyausb_avrisp_tests)
 add_test(NAME nyausb.avrisp COMMAND nyausb_avrisp_tests)
 
+add_executable(nyausb_usbasp_tests test_usbasp.c)
+target_link_libraries(nyausb_usbasp_tests PRIVATE nyausb::test_support nyausb::usbasp nyausb::core)
+set_target_properties(nyausb_usbasp_tests PROPERTIES C_EXTENSIONS OFF)
+nyausb_enable_warnings(nyausb_usbasp_tests)
+add_test(NAME nyausb.usbasp COMMAND nyausb_usbasp_tests)
+
 add_executable(nyausb_audio_tests test_audio.c)
 target_link_libraries(nyausb_audio_tests PRIVATE nyausb::test_support nyausb::audio nyausb::core)
 set_target_properties(nyausb_audio_tests PROPERTIES C_EXTENSIONS OFF)

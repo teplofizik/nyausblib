@@ -85,6 +85,15 @@ typedef struct nyausb_function_ops {
                                      nyausb_control_t *ctl);
     nyausb_status_t (*os_control)(struct nyausb_function *fn,
                                   nyausb_control_t *ctl);
+
+    /*
+     * Optional handler for vendor requests with recipient DEVICE
+     * (bmRequestType 0x40/0xC0). Only one function may provide it; its
+     * control_data() callback receives OUT data stages for accepted requests.
+     * Used by protocols such as USBasp that address the device directly.
+     */
+    nyausb_status_t (*device_control)(struct nyausb_function *fn,
+                                      nyausb_control_t *ctl);
 } nyausb_function_ops_t;
 
 /*

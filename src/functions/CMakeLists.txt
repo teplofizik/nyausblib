@@ -51,6 +51,13 @@ target_compile_features(nyausb_avrisp PUBLIC c_std_11)
 set_target_properties(nyausb_avrisp PROPERTIES C_EXTENSIONS OFF OUTPUT_NAME nyausb_avrisp)
 nyausb_enable_warnings(nyausb_avrisp)
 
+add_library(nyausb_usbasp STATIC usbasp/usbasp.c)
+add_library(nyausb::usbasp ALIAS nyausb_usbasp)
+target_link_libraries(nyausb_usbasp PUBLIC nyausb::core)
+target_compile_features(nyausb_usbasp PUBLIC c_std_11)
+set_target_properties(nyausb_usbasp PROPERTIES C_EXTENSIONS OFF OUTPUT_NAME nyausb_usbasp)
+nyausb_enable_warnings(nyausb_usbasp)
+
 add_library(nyausb_audio STATIC audio/audio.c)
 add_library(nyausb::audio ALIAS nyausb_audio)
 target_link_libraries(nyausb_audio PUBLIC nyausb::core)

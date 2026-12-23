@@ -721,8 +721,27 @@ static void class_vendor_request(nyausb_device_t *dev, uint8_t recipient)
         }
         fn = function_for_endpoint_addr(dev, addr);
         route_to_function(dev, fn);
+    } else if (recipient == NYAUSB_REQ_RECIP_DEVICE &&
+               (s->bmRequestType & NYAUSB_REQ_TYPE_MASK) ==
+                   NYAUSB_REQ_TYPE_VENDOR) {
+        /* Vendor requests addressed to the device (e.g. USBasp). */
+        nyausb_function_t *fn = NULL;
+        uint8_t i;
+        for (i = 0u; i < dev->function_count; i++) {
+            nyausb_function_t *cand = dev->functions[i];
+            if (cand != NULL && cand->ops != NULL &&
+                cand->ops->device_control != NULL) {
+                fn = cand;
+                break;
+            }
+        }
+        if (fn == NULL) {
+            ep0_fail(dev);
+            return;
+        }
+        route_to_function_cb(dev, fn, fn->ops->device_control);
     } else {
-        /* Device/other recipient class/vendor requests are not supported. */
+        /* Other recipient class/vendor requests are not supported. */
         ep0_fail(dev);
     }
 }

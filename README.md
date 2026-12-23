@@ -47,6 +47,17 @@
   (`tests/hardware/stm32f1/avrisp`, `1209:0007`) и AVR/ATmega32U4
   (`tests/hardware/avr/avrisp`, `1209:0007`), Raspberry Pi: `pyusb`
   V2-тест с эмулятором AVR-таргета;
+- функция USBasp / TPI (`nyausb::usbasp`): протокол USBasp (fischl.de,
+  nerdralph improved) поверх vendor control-запросов на EP0 (recipient
+  DEVICE, без эндпоинтов): ISP (`CONNECT`/`TRANSMIT`/`READ/WRITEFLASH`/
+  `READ/WRITEEEPROM`/`ENABLEPROG` с авто-снижением SCK/`SETLONGADDRESS`/
+  `SETISPSCK`), TPI (`TPI_CONNECT`/`DISCONNECT`/`RAWREAD`/`RAWWRITE`/
+  `READBLOCK`/`WRITEBLOCK`), `GETCAPABILITIES` (TPI), WCID `WINUSB`;
+  host-тесты `nyausb.usbasp` (5 сценариев); родной VID:PID `16C0:05DC`
+  (`www.fischl.de` / `USBasp`); прошивка ESP32-S3
+  `tests/hardware/esp32s3/usbasp` — собрана, прошита, перечисляется с WCID
+  и WinUSB, `tools/host/usbasp_smoke.py` проходит без таргета
+  (`USBASP TEST PASS`); проверка с реальным AVR/ATtiny таргетом — впереди;
 - функция Audio UAC1 (`nyausb::audio`): AudioControl + AudioStreaming
   интерфейсы, ISO OUT playback и ISO IN capture (PCM 16 бит, 44.1/48 кГц),
   sampling frequency, mute/volume, host-тесты `nyausb.audio`;
@@ -134,7 +145,8 @@
 - аппаратные бэкенды ESP32-S3, ESP32-S2 (проверен на S2 Mini), STM32F4,
   AVR, STM32F1, STM32WB55, AT32F403A, K1986BE92FI, WCH32V307 реализованы; на ESP32-S3/STM32F411/CH32V307 и
   Raspberry Pi проверены функции CDC-ACM, HID, MSC, MIDI, AVRISP, Audio UAC1,
-  RNDIS, CDC-NCM и CDC-ECM; ISO-эндпоинты в DWC2 поддерживаются.
+  RNDIS, CDC-NCM и CDC-ECM (USBasp/TPI — протокол без AVR-таргета проверен на
+  ESP32-S3); ISO-эндпоинты в DWC2 поддерживаются.
 
 ## Родные VID/PID устройств
 
@@ -173,6 +185,7 @@ pid.codes `1209:0001`..`1209:000F` (`CDC 0001`, `conformance 0002`, `HID 0004`,
 - [MSC](docs/functions/msc.md)
 - [MIDI](docs/functions/midi.md)
 - [AVRISP mkII](docs/functions/avrisp.md)
+- [USBasp / TPI](docs/functions/usbasp.md)
 - [Audio UAC1](docs/functions/audio.md)
 - [RNDIS](docs/functions/rndis.md)
 - [CDC-NCM](docs/functions/ncm.md)
@@ -226,6 +239,7 @@ target_link_libraries(app PRIVATE
 | `nyausb::msc` | Функция Mass Storage (BOT + SCSI, блочное устройство) |
 | `nyausb::midi` | Функция USB MIDI 1.0 (bulk IN/OUT) |
 | `nyausb::avrisp` | Функция AVRISP mkII (V2 protocol, bulk IN/OUT) |
+| `nyausb::usbasp` | Функция USBasp + TPI (vendor control EP0, ISP/TPI, WCID) |
 | `nyausb::audio` | Функция USB Audio UAC1 (ISO playback/capture) |
 | `nyausb::rndis` | Функция RNDIS (USB Ethernet-адаптер) |
 | `nyausb::ncm` | Функция CDC-NCM (USB Ethernet-адаптер, NTB16) |
@@ -276,7 +290,7 @@ port/soc/at32f403a/  SoC-обвязка AT32F403A (HICK 48 МГц + ACC, PA11/PA
 port/soc/k1986be92fi/ SoC-обвязка K1986BE92FI (HSE 8 МГц ×6 USB_PLL = 48 МГц, MDR USB, NVIC USB_IRQn)
 port/soc/atmega32u4/ SoC-обвязка ATmega32U4 (PLL 48 МГц, USB_GEN/USB_COM)
 port/soc/wch32v307/  SoC-обвязка CH32V307 (WCH USBFS, RCC, PFIC/NVIC)
-tools/host/          conformance_usb.py (pyusb), cdc_echo.py (pyserial), hid_smoke.py (Windows HID API), avrisp_smoke.py (pyusb V2), avrisp_probe.py (реальный AVR)
+tools/host/          conformance_usb.py (pyusb), cdc_echo.py (pyserial), hid_smoke.py (Windows HID API), avrisp_smoke.py (pyusb V2), avrisp_probe.py (реальный AVR), usbasp_smoke.py (USBasp/TPI)
 docs/                архитектура, ADR, портирование, описание функций
 ```
 
@@ -372,6 +386,25 @@ SPI_MULTI). HID на ESP32-S3 также прошёл `hidraw`-тест на RPi
 `python tools/host/avrisp_probe.py` читает signature `1E 95 0F`, fuses
 `FF DA FD` и flash; полный цикл (бэкап 32 КБ, chip erase, страничное
 программирование, verify, восстановление исходного flash) проходит.
+
+Прошивка **USBasp + TPI** `tests/hardware/esp32s3/usbasp` (тот же board-файл
+PlatformIO, `upload_port = COM45`): vendor control EP0, без эндпоинтов, родной
+VID:PID `16C0:05DC` (`www.fischl.de` / `USBasp`), WCID `WINUSB`; пины
+GPIO4=SCK/TPICLK, GPIO5=MOSI/TPIDATA (open-drain для TPI), GPIO6=MISO,
+GPIO7=RESET. Сборка/прошивка:
+
+```sh
+pio run -d tests/hardware/esp32s3/usbasp -e esp32s3
+pio run -d tests/hardware/esp32s3/usbasp -e esp32s3 -t upload
+python tools/host/usbasp_smoke.py --vid 0x16C0 --pid 0x05DC
+```
+
+На Windows устройство перечисляется как `USBasp` с автоматическим WinUSB по
+WCID; `usbasp_smoke.py` без AVR-таргета проходит (`USBASP TEST PASS`):
+`GETCAPABILITIES=0x01`, ISP/TPI запросы и OUT-стадии, `ENABLEPROG=1` после
+авто-снижения SCK. С реальным AVR/ATtiny таргетом проверка впереди; XMEGA
+(PDI) USBasp/TPI не поддерживает. Подробности —
+в [docs/functions/usbasp.md](docs/functions/usbasp.md).
 Подробности —
 в [docs/functions/msc.md](docs/functions/msc.md),
 [docs/functions/midi.md](docs/functions/midi.md),
