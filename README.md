@@ -404,9 +404,8 @@ WCID; `usbasp_smoke.py` без AVR-таргета проходит (`USBASP TEST
 `GETCAPABILITIES=0x01`, ISP/TPI запросы и OUT-стадии, `ENABLEPROG=1` после
 авто-снижения SCK. С реальным AVR/ATtiny таргетом проверка впереди; XMEGA
 (PDI) USBasp/TPI не поддерживает. Подробности —
-в [docs/functions/usbasp.md](docs/functions/usbasp.md).
-Подробности —
-в [docs/functions/msc.md](docs/functions/msc.md),
+в [docs/functions/usbasp.md](docs/functions/usbasp.md),
+[docs/functions/msc.md](docs/functions/msc.md),
 [docs/functions/midi.md](docs/functions/midi.md),
 [docs/functions/avrisp.md](docs/functions/avrisp.md).
 
