@@ -136,6 +136,28 @@
   Raspberry Pi проверены функции CDC-ACM, HID, MSC, MIDI, AVRISP, Audio UAC1,
   RNDIS, CDC-NCM и CDC-ECM; ISO-эндпоинты в DWC2 поддерживаются.
 
+## Родные VID/PID устройств
+
+Для устройств, у которых есть «родной» прототип и штатный софт, ниже указаны
+VID/PID оригинала. Функции nyausb реализуют протокол; VID/PID и строки
+задаются приложением в `nyausb_device_config_t`. Чтобы устройство увидел
+штатный софт (avrdude, Atmel Studio, OpenOCD/pyOCD/Keil), нужно указать
+родные VID/PID (и строки, если софт их проверяет):
+
+| Устройство / функция | Родной VID:PID | Строки и примечания | Штатный софт | В тестовых прошивках |
+|---|---|---|---|---|
+| AVRISP mkII (`nyausb::avrisp`) | `03EB:2104` | Atmel; производитель `ATMEL`, продукт `AVRISP mkII` | avrdude `-c avrisp2` / `avrispmkII`, Atmel Studio | `1209:0007` |
+| USBasp ISP + TPI (`nyausb::usbasp`) | `16C0:05DC` | shared V-USB PID; производитель `www.fischl.de`, продукт `USBasp` — avrdude проверяет обе строки; старый PID `03EB:C7B4` | avrdude `-c usbasp` | `16C0:05DC` (родной, в `tests/hardware/esp32s3/usbasp`) |
+| CMSIS-DAP / DAPLink (`nyausb::cmsis_dap`) | `0D28:0204` | mbed DAPLink; строка продукта должна содержать `CMSIS-DAP`, HID usage page `0xFF00` | OpenOCD, pyOCD, Keil MDK, ARM DS | `1209:000F` |
+
+Функции, работающие через стандартные классы USB (CDC-ACM, HID, MSC, MIDI,
+Audio UAC1, CDC-ECM/NCM, RNDIS), собственного VID/PID не требуют: штатные
+драйверы ОС привязываются по классу/интерфейсу (а для RNDIS/NCM/WinUSB — по
+Microsoft OS Descriptors). В тестовых прошивках для них используется диапазон
+pid.codes `1209:0001`..`1209:000F` (`CDC 0001`, `conformance 0002`, `HID 0004`,
+`MSC 0005`, `MIDI 0006`, `AVRISP 0007`, `Audio 0008/0009`, `RNDIS 000C`,
+`NCM 000D`, `ECM 000E`, `CMSIS-DAP 000F`).
+
 ## Документация
 
 Единая конвенция API функций (`*_config_t`, `*_callbacks_t`,

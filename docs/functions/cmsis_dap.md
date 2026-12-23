@@ -16,6 +16,12 @@
 | Interrupt IN | 64 байта, `interval` (по умолчанию 1 мс) |
 | Interrupt OUT | 64 байта, `interval` (по умолчанию 1 мс) |
 
+Родной VID:PID прототипа CMSIS-DAP (mbed DAPLink): **`0D28:0204`**; строка
+продукта должна содержать `CMSIS-DAP`, HID usage page `0xFF00`. Его
+подхватывают OpenOCD, pyOCD, Keil MDK и ARM DS без указания VID/PID. В
+тестовой прошивке `tests/hardware/esp32s3/cmsis_dap` используется
+`1209:000F` (для OpenOCD — `cmsis_dap_vid_pid 0x1209 0x000f`).
+
 Команды и ответы — стандартные 64-байтные пакеты CMSIS-DAP; ответ
 дополняется нулями до 64 байт. Поддерживаются команды:
 

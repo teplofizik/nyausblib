@@ -19,6 +19,12 @@ API — `include/nyausb/avrisp.h`.
 Для устройства обычно задают `device_class = 0xFF`, `device_subclass = 0`,
 `device_protocol = 0` в `nyausb_device_config_t`.
 
+Родной VID:PID прототипа AVRISP mkII: **`03EB:2104`** (Atmel; строки
+`ATMEL` / `AVRISP mkII`). С ним устройство подхватывают штатные avrdude
+(`-c avrisp2`, `-c avrispmkII`) и Atmel Studio. В тестовых прошивках
+`tests/hardware/*/avrisp` используется `1209:0007` (pid.codes), а для
+`tools/host/avrisp_probe.py`/`avrisp_smoke.py` VID/PID задаются аргументами.
+
 ## Конфигурация
 
 ```c
