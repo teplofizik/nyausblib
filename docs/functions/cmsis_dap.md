@@ -150,13 +150,33 @@ nyausb_set_connected(&dev, true);
 nRESET=GPIO6 (open-drain), плюс зарезервированные TDI=GPIO7, TDO=GPIO15,
 nTRST=GPIO16. Прошивка перечисляется как HID-устройство; smoke-проверка через
 `hidapi` (DAP_Info, Connect SWD, SWJ_Clock, SWJ_Sequence, SWJ_Pins,
-Disconnect) проходит. Проверено реальное чтение подключённой цели по SWD:
-line reset + JTAG-to-SWD, `DP IDCODE = 0x2BA01477`, `DP CTRL/STAT` power-up,
-`AP IDR = 0x24770011` (Cortex-M4 AHB-AP) и `AP CSW = 0x23000040`.
-Подключение OpenOCD 0.12 (`-f interface/cmsis-dap.cfg -c "cmsis_dap_vid_pid
-0x1209 0x000f" -c "transport select swd"`) также проверено: halt/resume и
-`dump_image` flash цели работают (цель — AT32F403A с прошивкой
-`AT32F403A-CDC`). Полный прогон OpenOCD/pyOCD с прошивкой/отладкой цели
-пока не выполнялся. Сборка/прошивка:
+Disconnect) проходит.
+
+Проверено на STM32G030 (Cortex-M0+ r0p1):
+- line reset + JTAG-to-SWD, `DPIDR = 0x0BC11477`;
+- чтение/запись `DP CTRL/STAT`, включая power-up `0x50000000 -> 0xF0000040`
+  (`CDBGPWRUPREQ/ACK`, `CSYSPWRUPREQ/ACK`);
+- AP-доступ: `AP IDR = 0x04770031`, `AP CSW = 0x03000052`/`0x03000040`,
+  запись `TAR`, чтение `DRW` (память flash с `0x08000000` возвращает
+  `0x20000678`);
+- OpenOCD 0.12 (`-f interface/cmsis-dap.cfg -c "cmsis_dap_vid_pid
+  0x1209 0x000f" -c "transport select swd"`) выполняет `init`, `halt`,
+  `reg`, `mdw`, `resume`, `reset halt` (через SYSRESETREQ) и
+  `dump_image` flash (`0x4000` байт); серия из 10 циклов
+  `init/halt/mdw/resume` проходит без ошибок;
+- запись/стирание flash проверены в пустом хвосте прошивки
+  (`0x08007800`, последняя страница 2 КБ): `flash write_image erase`,
+  `flash verify_image`, обратное чтение `dump_image` совпало с образом,
+  `flash erase_sector 0 15 15` вернул страницу в состояние `0xFF`;
+- nRESET на GPIO6 работает: импульс через `DAP_SWJ_Pins` устанавливает
+  `PINRSTF` в `RCC_CSR` (после предварительного сброса флагов через `RMVF`);
+- `connect_assert_srst` (удержание NRST низким во время подключения) пока
+  не работает: при удержании nRESET низким чтение DPIDR возвращает
+  невалидный `0xFC0E001B`; используйте обычное подключение и `reset halt`
+  через SYSRESETREQ.
+
+Битбанг SWD выполняет тактирование с приостановленным планировщиком
+(`vTaskSuspendAll`), фактическая частота SWCLK ограничена ~500 кГц
+(независимо от запрошенной OpenOCD частоты). Сборка/прошивка:
 `pio run -d tests/hardware/esp32s3/cmsis_dap -e esp32s3 [-t upload]`
 (плата с 8 МБ flash, UART CH343 COM95).

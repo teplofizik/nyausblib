@@ -71,7 +71,7 @@ static void dap_io_init(void)
     pin_cfg(PIN_NTRST, GPIO_MODE_INPUT_OUTPUT_OD, true);
     pin_cfg(PIN_NRESET, GPIO_MODE_INPUT_OUTPUT_OD, true);
 
-    gpio_set_level(PIN_SWCLK, 1);
+    gpio_set_level(PIN_SWCLK, 0);
     gpio_set_level(PIN_SWDIO, 1);
     gpio_set_level(PIN_TDI, 1);
     gpio_set_level(PIN_NTRST, 1);
@@ -89,32 +89,36 @@ static void swdio_input_enable(void)
     gpio_set_direction(PIN_SWDIO, GPIO_MODE_INPUT);
 }
 
+/* SWCLK idles low. Each bit ends with a falling edge (clock low, low phase
+ * begins at the next call). */
 static void swd_clock_cycle(void)
 {
-    gpio_set_level(PIN_SWCLK, 0);
     swd_delay_half();
     gpio_set_level(PIN_SWCLK, 1);
     swd_delay_half();
+    gpio_set_level(PIN_SWCLK, 0);
 }
 
+/* Change SWDIO while SWCLK is low, then generate the sampling rising edge. */
 static void swd_write_bit(uint32_t bit)
 {
     gpio_set_level(PIN_SWDIO, (bit & 1u) ? 1 : 0);
-    gpio_set_level(PIN_SWCLK, 0);
     swd_delay_half();
     gpio_set_level(PIN_SWCLK, 1);
     swd_delay_half();
+    gpio_set_level(PIN_SWCLK, 0);
 }
 
+/* Sample on the high phase (stable data) and return the clock low. */
 static uint32_t swd_read_bit(void)
 {
     uint32_t bit;
 
-    gpio_set_level(PIN_SWCLK, 0);
     swd_delay_half();
-    bit = (uint32_t)gpio_get_level(PIN_SWDIO) & 1u;
     gpio_set_level(PIN_SWCLK, 1);
     swd_delay_half();
+    bit = (uint32_t)gpio_get_level(PIN_SWDIO) & 1u;
+    gpio_set_level(PIN_SWCLK, 0);
     return bit;
 }
 
@@ -136,7 +140,7 @@ static uint8_t cb_connect(nyausb_cmsis_dap_t *dap, void *user, uint8_t port)
         return NYAUSB_CMSIS_DAP_PORT_DISABLED;
     }
 
-    gpio_set_level(PIN_SWCLK, 1);
+    gpio_set_level(PIN_SWCLK, 0);
     gpio_set_direction(PIN_SWCLK, GPIO_MODE_INPUT_OUTPUT);
     gpio_set_level(PIN_SWDIO, 1);
     gpio_set_direction(PIN_SWDIO, GPIO_MODE_INPUT_OUTPUT);
@@ -207,19 +211,15 @@ static nyausb_status_t cb_set_clock(nyausb_cmsis_dap_t *dap, void *user,
         return NYAUSB_ERR_INVALID;
     }
     s_clock_hz = hz;
-    if (hz <= 500000u) {
-        s_delay_us = 500000u / hz;
-        if (s_delay_us == 0u) {
-            s_delay_us = 1u;
-        }
-    } else {
-        s_delay_us = 0u;
+    s_delay_us = 500000u / hz;
+    if (s_delay_us == 0u) {
+        s_delay_us = 1u; /* cap actual SWCLK at ~500 kHz */
     }
     return NYAUSB_OK;
 }
 
-static void cb_swj_sequence(nyausb_cmsis_dap_t *dap, void *user,
-                            uint32_t count, const uint8_t *data)
+static void swj_sequence_impl(nyausb_cmsis_dap_t *dap, void *user,
+                              uint32_t count, const uint8_t *data)
 {
     uint32_t val = 0u;
     uint32_t n = 0u;
@@ -233,15 +233,14 @@ static void cb_swj_sequence(nyausb_cmsis_dap_t *dap, void *user,
             val = *data++;
             n = 8u;
         }
-        gpio_set_level(PIN_SWDIO, (val & 1u) ? 1 : 0);
-        swd_clock_cycle();
+        swd_write_bit(val & 1u);
         val >>= 1;
         n--;
     }
 }
 
-static uint8_t cb_swd_transfer(nyausb_cmsis_dap_t *dap, void *user,
-                               uint32_t request, uint32_t *data)
+static uint8_t swd_transfer_impl(nyausb_cmsis_dap_t *dap, void *user,
+                                 uint32_t request, uint32_t *data)
 {
     uint32_t ack = 0u;
     uint32_t bit;
@@ -274,9 +273,10 @@ static uint8_t cb_swd_transfer(nyausb_cmsis_dap_t *dap, void *user,
     swd_write_bit(0u);          /* Stop */
     swd_write_bit(1u);          /* Park */
 
-    /* Turnaround and acknowledge. */
+    /* Release SWDIO after the Park falling edge and wait for the ACK phase.
+     * swd_read_bit() supplies the low half-period before ACK[0]. */
     swdio_input_enable();
-    for (n = turnaround; n != 0u; n--) {
+    for (n = 1u; n < turnaround; n++) {
         swd_clock_cycle();
     }
     bit = swd_read_bit();
@@ -305,12 +305,16 @@ static uint8_t cb_swd_transfer(nyausb_cmsis_dap_t *dap, void *user,
             if (data != NULL) {
                 *data = val;
             }
+            /* Post-read turnaround: keep SWDIO released for at least one full
+             * clock cycle while the target lets go of the data line. */
             for (n = turnaround; n != 0u; n--) {
                 swd_clock_cycle();
             }
             swdio_output_enable();
         } else {
-            for (n = turnaround; n != 0u; n--) {
+            /* Write data phase: released turnaround clocks after ACK,
+             * then 32 data bits + parity. */
+            for (n = turnaround + 1u; n != 0u; n--) {
                 swd_clock_cycle();
             }
             swdio_output_enable();
@@ -326,11 +330,11 @@ static uint8_t cb_swd_transfer(nyausb_cmsis_dap_t *dap, void *user,
         }
 
         n = dap->transfer_idle_cycles;
-        if (n != 0u) {
-            gpio_set_level(PIN_SWDIO, 0);
-            for (; n != 0u; n--) {
-                swd_clock_cycle();
-            }
+        if (n == 0u) {
+            n = 1u; /* at least one idle cycle keeps the target ready */
+        }
+        for (; n != 0u; n--) {
+            swd_write_bit(0u);
         }
         gpio_set_level(PIN_SWDIO, 1);
         return result;
@@ -345,15 +349,22 @@ static uint8_t cb_swd_transfer(nyausb_cmsis_dap_t *dap, void *user,
             for (n = 33u; n != 0u; n--) {
                 (void)swd_read_bit();
             }
-        }
-        for (n = turnaround; n != 0u; n--) {
-            swd_clock_cycle();
-        }
-        swdio_output_enable();
-        if (data_phase && !rnw) {
-            gpio_set_level(PIN_SWDIO, 0);
-            for (n = 33u; n != 0u; n--) {
+            for (n = turnaround; n != 0u; n--) {
                 swd_clock_cycle();
+            }
+            swdio_output_enable();
+        } else {
+            for (n = 1u; n < turnaround; n++) {
+                swd_clock_cycle();
+            }
+            swdio_output_enable();
+            if (data_phase && !rnw) {
+                for (n = turnaround; n != 0u; n--) {
+                    swd_clock_cycle();
+                }
+                for (n = 33u; n != 0u; n--) {
+                    swd_write_bit(0u);
+                }
             }
         }
         gpio_set_level(PIN_SWDIO, 1);
@@ -361,12 +372,34 @@ static uint8_t cb_swd_transfer(nyausb_cmsis_dap_t *dap, void *user,
     }
 
     /* Protocol error: back off the data phase. */
-    for (n = turnaround + 33u; n != 0u; n--) {
+    for (n = (turnaround - 1u) + 33u; n != 0u; n--) {
         swd_clock_cycle();
     }
     swdio_output_enable();
     gpio_set_level(PIN_SWDIO, 1);
     return NYAUSB_CMSIS_DAP_ACK_ERROR;
+}
+
+/* SWD bit-banging is timing critical: keep the scheduler from switching
+ * tasks in the middle of a transaction. Interrupts stay enabled so the USB
+ * controller ISR keeps servicing the bus. */
+static void cb_swj_sequence(nyausb_cmsis_dap_t *dap, void *user,
+                            uint32_t count, const uint8_t *data)
+{
+    vTaskSuspendAll();
+    swj_sequence_impl(dap, user, count, data);
+    (void)xTaskResumeAll();
+}
+
+static uint8_t cb_swd_transfer(nyausb_cmsis_dap_t *dap, void *user,
+                               uint32_t request, uint32_t *data)
+{
+    uint8_t ack;
+
+    vTaskSuspendAll();
+    ack = swd_transfer_impl(dap, user, request, data);
+    (void)xTaskResumeAll();
+    return ack;
 }
 
 static void cb_delay_us(nyausb_cmsis_dap_t *dap, void *user, uint32_t us)

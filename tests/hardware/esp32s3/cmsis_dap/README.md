@@ -31,10 +31,26 @@ pio run -d tests/hardware/esp32s3/cmsis_dap -e esp32s3 -t upload
 
 Устройство перечисляется Windows как HID (`1209:000F`, usage page `0xFF00`).
 Smoke-проверка через `hidapi` (DAP_Info, DAP_Connect SWD, DAP_SWJ_Clock,
-DAP_SWJ_Sequence, DAP_SWJ_Pins, DAP_Disconnect) проходит. С подключённой
-целью проверено реальное чтение по SWD: `DP IDCODE = 0x2BA01477`,
-`DP CTRL/STAT = 0xF0000040`, `AP IDR = 0x24770011` (Cortex-M4 AHB-AP),
-`AP CSW = 0x23000040`. OpenOCD 0.12 подключается через
-`interface/cmsis-dap.cfg` (`cmsis_dap_vid_pid 0x1209 0x000f`,
-`transport select swd`), выполняет halt/resume и чтение flash цели;
-подключённая цель определена как AT32F403A с прошивкой `AT32F403A-CDC`.
+DAP_SWJ_Sequence, DAP_SWJ_Pins, DAP_Disconnect) проходит.
+
+Проверено на STM32G030 (Cortex-M0+ r0p1):
+- `DPIDR = 0x0BC11477`, `DP CTRL/STAT` читается и пишется, включая
+  power-up `0x50000000 -> 0xF0000040`;
+- AP-доступ: `AP IDR = 0x04770031`, `AP CSW = 0x03000052`/`0x03000040`,
+  запись `TAR` и чтение `DRW` (flash `0x08000000` -> `0x20000678`);
+- OpenOCD 0.12 (`interface/cmsis-dap.cfg`, `cmsis_dap_vid_pid 0x1209 0x000f`,
+  `transport select swd`) выполняет `init`, `halt`, `reg`, `mdw`, `resume`,
+  `reset halt` (SYSRESETREQ) и `dump_image` flash; 10 повторных циклов
+  `init/halt/mdw/resume` проходят без ошибок;
+- запись/стирание flash проверены в пустом хвосте (`0x08007800`, последняя
+  страница 2 КБ): `flash write_image erase`, `flash verify_image`, обратное
+  чтение совпало с записанным образом, `flash erase_sector 0 15 15` вернул
+  страницу в `0xFF`;
+- nRESET на GPIO6 работает (импульс через `DAP_SWJ_Pins` выставляет
+  `PINRSTF` в `RCC_CSR`), но `connect_assert_srst` с удержанием NRST низким
+  пока не работает: при NRST=0 чтение DPIDR возвращает невалидный
+  `0xFC0E001B` — используйте обычное подключение и `reset halt`.
+
+Битбанг SWD работает с приостановленным планировщиком (`vTaskSuspendAll`),
+фактическая частота SWCLK ограничена ~500 кГц (OpenOCD может запрашивать
+большую, она не превышается).
