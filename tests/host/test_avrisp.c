@@ -34,6 +34,49 @@ typedef struct isp_sim {
     uint32_t delay_total_ms;
 } isp_sim_t;
 
+enum {
+    PDI_S_CMD = 0,
+    PDI_S_STCS,
+    PDI_S_KEY,
+    PDI_S_ADDR,
+    PDI_S_STS_DATA,
+    PDI_S_REPEAT
+};
+
+typedef struct pdi_sim {
+    uint8_t mem[0x800];
+    uint8_t regs[16];
+    uint8_t nvmregs[0x40];
+    uint8_t crc[3];
+    uint8_t nvmcmd;
+    uint16_t repeat;
+    uint8_t state;
+    uint8_t arg[8];
+    uint8_t arg_got;
+    uint8_t arg_need;
+    uint8_t addr_op;
+    uint8_t cur_reg;
+    uint16_t st_left;
+    uint8_t st_pi;
+    uint32_t ptr;
+    uint32_t cur_addr;
+    uint32_t nvm_base;
+    uint8_t rxq[512];
+    uint16_t rx_head;
+    uint16_t rx_tail;
+    uint16_t rx_count;
+    uint32_t connect_calls;
+    uint32_t disconnect_calls;
+    uint32_t commit_count;
+    uint32_t buf_erase_count;
+    uint32_t page_erase_count;
+    uint32_t chip_erase_count;
+    uint32_t crc_calls;
+    uint8_t key_ok;
+    uint8_t log[4096];
+    uint32_t log_len;
+} pdi_sim_t;
+
 typedef struct avrisp_fixture {
     mock_backend_t mock;
     nyausb_device_t dev;
@@ -41,6 +84,7 @@ typedef struct avrisp_fixture {
     nyausb_function_t *fns[1];
     nyausb_device_config_t cfg;
     isp_sim_t sim;
+    pdi_sim_t pdi;
 } avrisp_fixture_t;
 
 static nyausb_rom_t rom_str(const char *s)
@@ -137,7 +181,7 @@ static uint8_t sim_handle(isp_sim_t *s, const uint8_t *q)
 
 static uint8_t sim_transfer(void *user, uint8_t out)
 {
-    isp_sim_t *s = (isp_sim_t *)user;
+    isp_sim_t *s = &((avrisp_fixture_t *)user)->sim;
     uint8_t q[4];
     uint8_t resp = 0x00u;
 
@@ -160,7 +204,7 @@ static uint8_t sim_transfer(void *user, uint8_t out)
 
 static void sim_reset(void *user, bool asserted, uint8_t polarity)
 {
-    isp_sim_t *s = (isp_sim_t *)user;
+    isp_sim_t *s = &((avrisp_fixture_t *)user)->sim;
     if (asserted) {
         s->reset_assert_calls++;
     } else {
@@ -171,23 +215,304 @@ static void sim_reset(void *user, bool asserted, uint8_t polarity)
 
 static void sim_sck(void *user, uint8_t duration)
 {
-    isp_sim_t *s = (isp_sim_t *)user;
+    isp_sim_t *s = &((avrisp_fixture_t *)user)->sim;
     s->sck_calls++;
     s->sck_value = duration;
 }
 
 static void sim_enable(void *user, bool enabled)
 {
-    isp_sim_t *s = (isp_sim_t *)user;
+    isp_sim_t *s = &((avrisp_fixture_t *)user)->sim;
     s->enable_calls++;
     s->enabled = enabled ? 1u : 0u;
 }
 
 static void sim_delay(void *user, uint16_t ms)
 {
-    isp_sim_t *s = (isp_sim_t *)user;
+    isp_sim_t *s = &((avrisp_fixture_t *)user)->sim;
     s->delay_calls++;
     s->delay_total_ms += (uint32_t)ms;
+}
+
+static bool pdi_log_contains(const pdi_sim_t *s, const uint8_t *pat,
+                             uint32_t pat_len)
+{
+    uint32_t i;
+
+    if (pat_len == 0u || pat_len > s->log_len) {
+        return false;
+    }
+    for (i = 0u; i + pat_len <= s->log_len; i++) {
+        if (memcmp(s->log + i, pat, (size_t)pat_len) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool pdi_nvm_reg(const pdi_sim_t *s, uint32_t addr, uint8_t *reg)
+{
+    uint32_t base = s->nvm_base & 0x00FFFFFFu;
+    uint32_t a = addr & 0x00FFFFFFu;
+
+    if (a >= base && a < base + 0x40u) {
+        *reg = (uint8_t)(a - base);
+        return true;
+    }
+    return false;
+}
+
+static uint8_t pdi_read_byte(pdi_sim_t *s, uint32_t addr)
+{
+    uint8_t reg;
+
+    if (pdi_nvm_reg(s, addr, &reg)) {
+        if (reg >= 0x04u && reg <= 0x06u) {
+            return s->crc[reg - 0x04u];
+        }
+        if (reg == 0x0Fu) {
+            return 0x00u;
+        }
+        return s->nvmregs[reg & 0x3Fu];
+    }
+    return s->mem[addr & 0x7FFu];
+}
+
+static bool pdi_is_page_write_cmd(uint8_t cmd)
+{
+    return cmd == 0x2Eu || cmd == 0x24u || cmd == 0x2Cu ||
+           cmd == 0x35u || cmd == 0x1Au;
+}
+
+static bool pdi_is_page_erase_cmd(uint8_t cmd)
+{
+    return cmd == 0x22u || cmd == 0x2Au || cmd == 0x32u || cmd == 0x18u;
+}
+
+static void pdi_write_byte(pdi_sim_t *s, uint32_t addr, uint8_t value)
+{
+    uint8_t reg;
+
+    if (pdi_nvm_reg(s, addr, &reg)) {
+        s->nvmregs[reg & 0x3Fu] = value;
+        if (reg == 0x0Au) {
+            s->nvmcmd = value;
+        } else if (reg == 0x0Bu && (value & 0x01u) != 0u) {
+            if (s->nvmcmd == 0x40u) {
+                s->chip_erase_count++;
+                memset(s->mem, 0xFF, sizeof(s->mem));
+            } else if (s->nvmcmd == 0x78u || s->nvmcmd == 0x38u ||
+                       s->nvmcmd == 0x39u) {
+                s->crc_calls++;
+                s->crc[0] = 0x22u;
+                s->crc[1] = 0x11u;
+                s->crc[2] = 0x33u;
+            } else if (s->nvmcmd == 0x26u || s->nvmcmd == 0x36u) {
+                s->buf_erase_count++;
+            }
+        }
+        return;
+    }
+    if (pdi_is_page_write_cmd(s->nvmcmd)) {
+        s->commit_count++;
+        return;
+    }
+    if (pdi_is_page_erase_cmd(s->nvmcmd)) {
+        s->page_erase_count++;
+        return;
+    }
+    s->mem[addr & 0x7FFu] = value;
+}
+
+static void pdi_rx_push(pdi_sim_t *s, uint8_t b)
+{
+    if (s->rx_count < (uint16_t)sizeof(s->rxq)) {
+        s->rxq[s->rx_tail] = b;
+        s->rx_tail = (uint16_t)((s->rx_tail + 1u) % sizeof(s->rxq));
+        s->rx_count++;
+    }
+}
+
+static bool sim_pdi_send(void *user, uint8_t byte)
+{
+    pdi_sim_t *s = &((avrisp_fixture_t *)user)->pdi;
+
+    if (s->log_len < (uint32_t)sizeof(s->log)) {
+        s->log[s->log_len++] = byte;
+    }
+    if (s->st_left > 0u) {
+        pdi_write_byte(s, s->ptr, byte);
+        if (s->st_pi != 0u) {
+            s->ptr++;
+        }
+        s->st_left--;
+        return true;
+    }
+    switch (s->state) {
+    case PDI_S_CMD:
+        if ((byte & 0xF0u) == 0x80u) { /* LDCS */
+            pdi_rx_push(s, s->regs[byte & 0x0Fu]);
+        } else if ((byte & 0xF0u) == 0xC0u) { /* STCS */
+            s->cur_reg = (uint8_t)(byte & 0x0Fu);
+            s->state = PDI_S_STCS;
+        } else if (byte == 0xE0u) { /* KEY */
+            s->state = PDI_S_KEY;
+            s->arg_got = 0u;
+        } else if ((byte & 0xF0u) == 0x00u) { /* LDS */
+            s->addr_op = 1u;
+            s->arg_need = (uint8_t)(((byte >> 2) & 3u) + 1u);
+            s->arg_got = 0u;
+            s->state = PDI_S_ADDR;
+        } else if ((byte & 0xF0u) == 0x40u) { /* STS */
+            s->addr_op = 2u;
+            s->arg_need = (uint8_t)(((byte >> 2) & 3u) + 1u);
+            s->arg_got = 0u;
+            s->state = PDI_S_ADDR;
+        } else if ((byte & 0xF0u) == 0x60u) { /* ST */
+            uint8_t pa = (uint8_t)((byte >> 2) & 3u);
+            uint8_t dsz = (uint8_t)(byte & 3u);
+
+            if (pa == 2u) {
+                s->addr_op = 3u;
+                s->arg_need = (uint8_t)(dsz + 1u);
+                s->arg_got = 0u;
+                s->state = PDI_S_ADDR;
+            } else {
+                s->st_left = (uint16_t)(s->repeat + 1u);
+                s->st_pi = (pa == 1u) ? 1u : 0u;
+                s->repeat = 0u;
+            }
+        } else if ((byte & 0xF0u) == 0x20u) { /* LD */
+            uint8_t pa = (uint8_t)((byte >> 2) & 3u);
+
+            if (pa == 2u) {
+                s->addr_op = 4u;
+                s->arg_need = (uint8_t)((byte & 3u) + 1u);
+                s->arg_got = 0u;
+                s->state = PDI_S_ADDR;
+            } else {
+                uint16_t n = (uint16_t)s->repeat + 1u;
+                uint16_t i;
+                for (i = 0u; i < n; i++) {
+                    pdi_rx_push(s, pdi_read_byte(s, s->ptr));
+                    if (pa == 1u) {
+                        s->ptr++;
+                    }
+                }
+                s->repeat = 0u;
+            }
+        } else if ((byte & 0xF0u) == 0xA0u) { /* REPEAT */
+            s->arg_need = (uint8_t)((byte & 3u) + 1u);
+            s->arg_got = 0u;
+            s->state = PDI_S_REPEAT;
+        }
+        break;
+
+    case PDI_S_STCS:
+        s->regs[s->cur_reg] = byte;
+        s->state = PDI_S_CMD;
+        break;
+
+    case PDI_S_KEY:
+        s->arg[s->arg_got++] = byte;
+        if (s->arg_got == 8u) {
+            static const uint8_t expect[8] = {
+                0x12u, 0x89u, 0xABu, 0x45u, 0xCDu, 0xD8u, 0x88u, 0xFFu
+            };
+            bool ok = true;
+            uint8_t i;
+            for (i = 0u; i < 8u; i++) {
+                if (s->arg[i] != expect[7u - i]) {
+                    ok = false;
+                }
+            }
+            if (ok) {
+                s->key_ok = 1u;
+                s->regs[0] |= 0x02u;
+            }
+            s->state = PDI_S_CMD;
+        }
+        break;
+
+    case PDI_S_ADDR: {
+        uint32_t addr = 0u;
+        uint8_t i;
+
+        s->arg[s->arg_got++] = byte;
+        if (s->arg_got < s->arg_need) {
+            break;
+        }
+        for (i = 0u; i < s->arg_need; i++) {
+            addr |= (uint32_t)s->arg[i] << (8u * i);
+        }
+        if (s->addr_op == 1u) { /* LDS */
+            pdi_rx_push(s, pdi_read_byte(s, addr));
+        } else if (s->addr_op == 2u) { /* STS */
+            s->cur_addr = addr;
+            s->state = PDI_S_STS_DATA;
+            break;
+        } else { /* ST direct pointer or LD direct */
+            s->ptr = addr;
+        }
+        s->state = PDI_S_CMD;
+        break;
+    }
+
+    case PDI_S_STS_DATA:
+        pdi_write_byte(s, s->cur_addr, byte);
+        s->state = PDI_S_CMD;
+        break;
+
+    case PDI_S_REPEAT:
+        s->arg[s->arg_got++] = byte;
+        if (s->arg_got < s->arg_need) {
+            break;
+        }
+        s->repeat = s->arg[0];
+        if (s->arg_need > 1u) {
+            s->repeat |= (uint16_t)s->arg[1] << 8;
+        }
+        s->state = PDI_S_CMD;
+        break;
+
+    default:
+        s->state = PDI_S_CMD;
+        break;
+    }
+    return true;
+}
+
+static bool sim_pdi_recv(void *user, uint8_t *byte)
+{
+    pdi_sim_t *s = &((avrisp_fixture_t *)user)->pdi;
+
+    if (s->rx_count == 0u) {
+        return false;
+    }
+    *byte = s->rxq[s->rx_head];
+    s->rx_head = (uint16_t)((s->rx_head + 1u) % sizeof(s->rxq));
+    s->rx_count--;
+    return true;
+}
+
+static void sim_pdi_connect(void *user)
+{
+    pdi_sim_t *s = &((avrisp_fixture_t *)user)->pdi;
+
+    s->connect_calls++;
+    s->state = PDI_S_CMD;
+    s->st_left = 0u;
+    s->repeat = 0u;
+    s->rx_head = 0u;
+    s->rx_tail = 0u;
+    s->rx_count = 0u;
+}
+
+static void sim_pdi_disconnect(void *user)
+{
+    pdi_sim_t *s = &((avrisp_fixture_t *)user)->pdi;
+
+    s->disconnect_calls++;
 }
 
 static void fixture_init(avrisp_fixture_t *f)
@@ -197,6 +522,8 @@ static void fixture_init(avrisp_fixture_t *f)
 
     memset(f, 0, sizeof(*f));
     mock_backend_init(&f->mock);
+    memset(f->pdi.mem, 0xFF, sizeof(f->pdi.mem));
+    f->pdi.nvm_base = 0x010001C0u;
     nyausb_avrisp_config_defaults(&ac);
     memset(&cb, 0, sizeof(cb));
     cb.transfer = sim_transfer;
@@ -204,6 +531,10 @@ static void fixture_init(avrisp_fixture_t *f)
     cb.set_sck = sim_sck;
     cb.enable = sim_enable;
     cb.delay_ms = sim_delay;
+    cb.pdi_connect = sim_pdi_connect;
+    cb.pdi_disconnect = sim_pdi_disconnect;
+    cb.pdi_send = sim_pdi_send;
+    cb.pdi_recv = sim_pdi_recv;
     ac.interface_string = rom_str("AVRISP");
     ac.build_number_low = 4u;
     ac.build_number_high = 5u;
@@ -215,7 +546,7 @@ static void fixture_init(avrisp_fixture_t *f)
     ac.reset_polarity = 1u;
     ac.discharge_delay = 7u;
     ac.poll_limit = 8u;
-    nyausb_avrisp_init(&f->avr, &f->sim, &ac, &cb);
+    nyausb_avrisp_init(&f->avr, f, &ac, &cb);
     f->fns[0] = &f->avr.function;
     memset(&f->cfg, 0, sizeof(f->cfg));
     f->cfg.vid = 0x03EBu;
@@ -786,12 +1117,195 @@ static void test_isp_misc(void)
     CHECK_EQ(0u, f.mock.event_overflow);
 }
 
+static void test_xprog_pdi(void)
+{
+    avrisp_fixture_t f;
+    uint8_t out[300];
+    uint16_t n;
+    uint8_t i;
+
+    fixture_init(&f);
+    enumerate(&f);
+
+    /* CMD_XPROG_SETMODE: PDI accepted, JTAG rejected. */
+    {
+        uint8_t setmode[] = { 0x51u, 0x00u };
+        uint8_t jtag[] = { 0x51u, 0x01u };
+        run_command(&f, setmode, 2u, out, &n);
+        CHECK_EQ(2u, n);
+        CHECK_EQ(0x51u, out[0]);
+        CHECK_EQ(0x00u, out[1]);
+        run_command(&f, jtag, 2u, out, &n);
+        CHECK_EQ(2u, n);
+        CHECK_EQ(0x51u, out[0]);
+        CHECK_EQ(0xC0u, out[1]);
+    }
+
+    /* XPROG SET_PARAM: NVMBASE and EEPROM page size (big-endian). */
+    {
+        uint8_t setbase[] = { 0x50u, 0x07u, 0x01u, 0x01u, 0x00u, 0x01u, 0xC0u };
+        uint8_t seteep[] = { 0x50u, 0x07u, 0x02u, 0x00u, 0x20u };
+        run_command(&f, setbase, 7u, out, &n);
+        CHECK_EQ(3u, n);
+        CHECK_EQ(0x50u, out[0]);
+        CHECK_EQ(0x07u, out[1]);
+        CHECK_EQ(0x00u, out[2]);
+        run_command(&f, seteep, 5u, out, &n);
+        CHECK_EQ(3u, n);
+        CHECK_EQ(0x00u, out[2]);
+        CHECK_EQ(0x010001C0u, f.avr.xprog_nvm_base);
+        CHECK_EQ(32u, f.avr.xprog_eeprom_page_size);
+    }
+
+    /* ENTER_PROGMODE: PDI activation, CTRL=0xC6, STATUS=0xFD, RESET
+     * key, NVM key (Atmel-ICE sequence). */
+    {
+        uint8_t enter[] = { 0x50u, 0x01u };
+        static const uint8_t keyseq[] = {
+            0xE0u, 0xFFu, 0x88u, 0xD8u, 0xCDu, 0x45u, 0xABu, 0x89u, 0x12u
+        };
+        static const uint8_t ctrlseq[] = {
+            0xC2u, 0xC6u, 0x82u, 0xC0u, 0xFDu, 0x80u
+        };
+        run_command(&f, enter, 2u, out, &n);
+        CHECK_EQ(3u, n);
+        CHECK_EQ(0x50u, out[0]);
+        CHECK_EQ(0x01u, out[1]);
+        CHECK_EQ(0x00u, out[2]);
+        CHECK_EQ(1u, f.pdi.connect_calls);
+        CHECK_EQ(1u, f.pdi.key_ok);
+        CHECK_EQ(0x59u, f.pdi.regs[1]);
+        CHECK_EQ(0xC6u, f.pdi.regs[2]);
+        CHECK(pdi_log_contains(&f.pdi, ctrlseq, sizeof(ctrlseq)));
+        CHECK(pdi_log_contains(&f.pdi, keyseq, sizeof(keyseq)));
+    }
+
+    /* READ_MEM 16 bytes (prep NVM + ST ptr + REPEAT 2-byte + LD PI). */
+    for (i = 0u; i < 16u; i++) {
+        f.pdi.mem[0x10u + i] = (uint8_t)(0x40u + i);
+    }
+    {
+        uint8_t rd16[] = { 0x50u, 0x05u, 0x01u, 0x00u, 0x00u, 0x00u, 0x10u,
+                           0x00u, 0x10u };
+        static const uint8_t prelude[] = {
+            0x4Cu, 0xCAu, 0x01u, 0x00u, 0x01u, 0x00u,
+            0x4Cu, 0xC4u, 0x01u, 0x00u, 0x01u, 0xFFu
+        };
+        static const uint8_t repeatseq[] = {
+            0x6Bu, 0x10u, 0x00u, 0x00u, 0x00u,
+            0xA1u, 0x0Fu, 0x00u, 0x24u
+        };
+        run_command(&f, rd16, 9u, out, &n);
+        CHECK_EQ(19u, n);
+        CHECK_EQ(0x50u, out[0]);
+        CHECK_EQ(0x05u, out[1]);
+        CHECK_EQ(0x00u, out[2]);
+        CHECK_MEM(&f.pdi.mem[0x10], out + 3, 16u);
+        CHECK(pdi_log_contains(&f.pdi, prelude, sizeof(prelude)));
+        CHECK(pdi_log_contains(&f.pdi, repeatseq, sizeof(repeatseq)));
+    }
+    /* READ_MEM 1 byte (ST ptr + LD indirect PI). */
+    f.pdi.mem[0x20] = 0x5Au;
+    {
+        uint8_t rd1[] = { 0x50u, 0x05u, 0x01u, 0x00u, 0x00u, 0x00u, 0x20u,
+                          0x00u, 0x01u };
+        run_command(&f, rd1, 9u, out, &n);
+        CHECK_EQ(4u, n);
+        CHECK_EQ(0x00u, out[2]);
+        CHECK_EQ(0x5Au, out[3]);
+    }
+
+    /* WRITE_MEM paged (APPL, page erase buffer + load + write page). */
+    {
+        uint8_t wr[] = { 0x50u, 0x04u, 0x01u, 0x03u,
+                         0x00u, 0x00u, 0x00u, 0x40u, 0x00u, 0x08u,
+                         1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u };
+        static const uint8_t cmd_erase_buff[] = {
+            0x4Cu, 0xCAu, 0x01u, 0x00u, 0x01u, 0x26u
+        };
+        static const uint8_t cmd_load_buff[] = {
+            0x4Cu, 0xCAu, 0x01u, 0x00u, 0x01u, 0x23u
+        };
+        static const uint8_t cmd_write_page[] = {
+            0x4Cu, 0xCAu, 0x01u, 0x00u, 0x01u, 0x24u
+        };
+        run_command(&f, wr, 18u, out, &n);
+        CHECK_EQ(3u, n);
+        CHECK_EQ(0x00u, out[2]);
+        CHECK_EQ(1u, f.pdi.commit_count);
+        CHECK_EQ(1u, f.pdi.buf_erase_count);
+        for (i = 0u; i < 8u; i++) {
+            CHECK_EQ(i + 1u, f.pdi.mem[0x40u + i]);
+        }
+        CHECK(pdi_log_contains(&f.pdi, cmd_erase_buff, sizeof(cmd_erase_buff)));
+        CHECK(pdi_log_contains(&f.pdi, cmd_load_buff, sizeof(cmd_load_buff)));
+        CHECK(pdi_log_contains(&f.pdi, cmd_write_page, sizeof(cmd_write_page)));
+    }
+
+    /* WRITE_MEM non-paged (fuse byte). */
+    f.pdi.mem[0x60] = 0xFFu;
+    {
+        uint8_t wr[] = { 0x50u, 0x04u, 0x04u, 0x00u, 0x00u, 0x00u, 0x00u,
+                         0x60u, 0x00u, 0x01u, 0xAAu };
+        run_command(&f, wr, 11u, out, &n);
+        CHECK_EQ(3u, n);
+        CHECK_EQ(0x00u, out[2]);
+        CHECK_EQ(0xAAu, f.pdi.mem[0x60]);
+    }
+
+    /* ERASE app page, then chip erase. */
+    {
+        uint8_t er_page[] = { 0x50u, 0x03u, 0x05u, 0x00u, 0x00u, 0x00u, 0x40u };
+        uint8_t er_chip[] = { 0x50u, 0x03u, 0x01u, 0x00u, 0x00u, 0x00u, 0x00u };
+        run_command(&f, er_page, 7u, out, &n);
+        CHECK_EQ(3u, n);
+        CHECK_EQ(0x00u, out[2]);
+        CHECK_EQ(1u, f.pdi.page_erase_count);
+        run_command(&f, er_chip, 7u, out, &n);
+        CHECK_EQ(3u, n);
+        CHECK_EQ(0x00u, out[2]);
+        CHECK_EQ(1u, f.pdi.chip_erase_count);
+        CHECK_EQ(0xFFu, f.pdi.mem[0x10]);
+    }
+
+    /* CRC: fake target returns crc[0..2] = 22 11 33; reply puts
+     * byte 2 first then low16 little-endian (33 22 11). */
+    {
+        uint8_t crc[] = { 0x50u, 0x06u, 0x01u };
+        run_command(&f, crc, 3u, out, &n);
+        CHECK_EQ(6u, n);
+        CHECK_EQ(0x50u, out[0]);
+        CHECK_EQ(0x06u, out[1]);
+        CHECK_EQ(0x00u, out[2]);
+        CHECK_EQ(0x33u, out[3]);
+        CHECK_EQ(0x22u, out[4]);
+        CHECK_EQ(0x11u, out[5]);
+        CHECK_EQ(1u, f.pdi.crc_calls);
+    }
+
+    /* LEAVE_PROGMODE clears the RESET key and releases PDI pins. */
+    {
+        uint8_t leave[] = { 0x50u, 0x02u };
+        run_command(&f, leave, 2u, out, &n);
+        CHECK_EQ(3u, n);
+        CHECK_EQ(0x50u, out[0]);
+        CHECK_EQ(0x02u, out[1]);
+        CHECK_EQ(0x00u, out[2]);
+        CHECK_EQ(0x00u, f.pdi.regs[1]);
+        CHECK_EQ(1u, f.pdi.disconnect_calls);
+    }
+
+    nyausb_deinit(&f.dev);
+    CHECK_EQ(0u, f.mock.event_overflow);
+}
+
 int main(void)
 {
     RUN_TEST(test_descriptors);
     RUN_TEST(test_protocol_basic);
     RUN_TEST(test_isp_program_read);
     RUN_TEST(test_isp_misc);
+    RUN_TEST(test_xprog_pdi);
     printf("\n%d failure(s)\n", g_failures);
     return (g_failures == 0) ? 0 : 1;
 }

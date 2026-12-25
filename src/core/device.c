@@ -1047,15 +1047,23 @@ nyausb_status_t nyausb_set_connected(nyausb_device_t *dev, bool connected)
     return dev->backend.ops->set_connected(dev->backend.ctx, connected);
 }
 
-void nyausb_task(nyausb_device_t *dev)
+bool nyausb_task_step(nyausb_device_t *dev)
 {
     nyausb_event_t event;
 
     if (dev == NULL || dev->initialized == 0u) {
-        return;
+        return false;
     }
-    while (dev->backend.ops->poll_event(dev->backend.ctx, &event)) {
-        handle_event(dev, &event);
+    if (!dev->backend.ops->poll_event(dev->backend.ctx, &event)) {
+        return false;
+    }
+    handle_event(dev, &event);
+    return true;
+}
+
+void nyausb_task(nyausb_device_t *dev)
+{
+    while (nyausb_task_step(dev)) {
     }
 }
 

@@ -164,6 +164,13 @@ nyausb_status_t nyausb_set_connected(nyausb_device_t *dev, bool connected);
  */
 void nyausb_task(nyausb_device_t *dev);
 
+/*
+ * Process at most one pending event.  Returns true if an event was handled.
+ * Useful when the caller needs to run periodic work (e.g. target keep-alive)
+ * between USB events.
+ */
+bool nyausb_task_step(nyausb_device_t *dev);
+
 bool nyausb_is_configured(const nyausb_device_t *dev);
 uint8_t nyausb_device_address(const nyausb_device_t *dev);
 

@@ -277,3 +277,36 @@ verify тестового паттерна и восстановление ис�
 проверкой — всё PASS. Для реального таргета приложению нужно реализовать `transfer`
 поверх аппаратного или программного SPI и корректно управлять RESET/SCK; на STM32/
 ESP32/WCH это обычно GPIO + SPI, на AVR — USART в SPI-режиме или bit-bang.
+
+
+## XPROG / PDI (XMEGA)
+
+Для XMEGA через XPROG-команды V2 (`CMD_XPROG`, `CMD_XPROG_SETMODE`) в
+`nyausb_avrisp_callbacks_t` есть опциональные callbacks:
+`pdi_connect`, `pdi_disconnect`, `pdi_send`, `pdi_recv` и пара
+`pdi_lock`/`pdi_unlock` для защиты многофреймовой PDI-операции.
+
+Реализация в `src/functions/avrisp/avrisp.c` повторяет последовательности
+Atmel-ICE:
+
+- инициализация: `STCS CTRL=0xC6`, `LDCS CTRL`, `STCS STATUS=0xFD`,
+  `LDCS STATUS`, `STCS RESET=0x59`, `KEY` (8 байт), `LDCS STATUS` до бита
+  `NVMEN` (`0x02`);
+- PDI-кадр: start, 8 бит LSB, чётная parity, 2 stop-бита;
+- `REPEAT` кодируется как `0xA1 lo hi` (2-байтный счётчик);
+- перед чтением памяти выполняется `NVM.CMD=0`, `NVM.DATA0=0xFF` и
+  чтение обоих регистров обратно;
+- сигнатура (`0x01000090`) читается напрямую `ST ptr direct (0x6B)` +
+  `LD *ptr++ (0x24)`;
+- fuses/lock (`0x008F0020..0x008F0027`) — через `NVM.CMD=READ_FUSES (0x07)`;
+- flash/EEPROM (`< 0x01000000`) — через `NVM.CMD=READ_NVM (0x43)`;
+- запись/стирание страниц идут через `NVM.CMD` + `CTRLA.CMDEX`.
+
+Эталонные значения ATxmega128A4U (проверено Atmel-ICE и ESP32-S3):
+signature `1E 97 46`, fuses `FF 00 FF FF FE F7`, lock `FF`.
+
+На ESP32-S3 (`tests/hardware/esp32s3/avrisp_hw`) PDI тактируется
+bit-bang и требует непрерывного `PDI_CLK` (иначе цель отключает PDI через
+~100 мкс). Keep-alive выдаётся между USB-событиями в `usb_task`; idle-задача
+ядра 0 снята с Task WDT, чтобы предупреждение WDT в UART не прерывало PDI
+через 5 с.

@@ -28,6 +28,30 @@ VIH (0.6 * VCC = 3.0 V) and normally work with short wires. Alternatively
 power the target from 3.3 V (then direct connection is safe; run the AVR at
 8 MHz or below). Grounds must be common.
 
+## XMEGA PDI (XPROG)
+
+The same firmware also speaks AVRISP mkII XPROG for XMEGA PDI:
+
+- `PDI_CLK = GPIO6` (MISO line), `PDI_DATA = GPIO4` (bidirectional SCK
+  line). GPIO5/GPIO7 are unused in PDI mode.
+- Atmel-ICE reference values for the ATxmega128A4U target:
+  signature `1E 97 46` at `0x01000090`, fuses `FF 00 FF FF FE F7` at
+  `0x008F0020`, lock `FF` at `0x008F0027`, flash start `0c 94 20 01 ...`
+  at `0x00800000`.
+- PDI clock is bit-banged at ~100 kHz. The XMEGA disables PDI after
+  ~100 us without clocks, so `usb_task` emits idle clocks (`DATA=1`)
+  between USB events and in the idle loop. Idle task CPU0 is removed
+  from the ESP-IDF Task WDT because the tight PDI loop runs on CPU0 and
+  a 5 s WDT warning over UART would otherwise pause PDI.
+- XPROG protocol implementation (`src/functions/avrisp/avrisp.c`) uses
+  the Atmel-ICE sequence: `CTRL=0xC6`, `STATUS=0xFD`, `KEY`;
+  `NVM.CMD=0`, `NVM.DATA0=0xFF` + readback; `READ_FUSES=0x07` for
+  fuses/lock, `READ_NVM=0x43` for flash/EEPROM; `REPEAT` as `0xA1 lo hi`.
+- Verified on hardware: full 128 KiB flash backup (`0x00800000`,
+  `0x20000`) with SHA-256
+  `b971bbc3701677b3b0d88dcca0376daf2a3e9d72691b3701f38e733ee8211cf8`,
+  page write/readback and page erase on `0x00810000` (restored to `FF`).
+
 ## Build / flash
 
 ```sh

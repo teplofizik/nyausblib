@@ -51,6 +51,21 @@ enum {
  * enable:       optional; called with true after entering programming mode and
  *               with false after leaving it (enable/disable SPI peripheral).
  * delay_ms:     optional millisecond delay used by ISP timing parameters.
+ *
+ * PDI/XPROG callbacks (optional, for XMEGA via AVRISP mkII XPROG protocol):
+ * pdi_connect:  configure PDI_CLK/PDI_DATA, hold DATA high >90 ns and send
+ *               idle frames (>=16 PDI clocks with data high), leave in TX.
+ * pdi_disconnect: release PDI pins to high-Z.
+ * pdi_send:     send one PDI frame (start, 8 data bits LSB-first, even
+ *               parity, 2 stop bits; idle bits before the frame are allowed).
+ *               Must handle TX/RX direction turn-around and guard time
+ *               (PDI_CTRL=0x02 -> 32 bit times). Returns false on failure.
+ * pdi_recv:     switch to RX, clock one PDI frame and store its data byte.
+ *               Returns false on timeout or parity/stop-bit error.
+ * pdi_lock:     optional; called before a multi-frame PDI transaction (e.g.
+ *               prep NVM + ST ptr + REPEAT + LD + all response bytes) so the
+ *               caller can keep interrupts/preemption off across byte gaps.
+ * pdi_unlock:   optional; paired with pdi_lock.
  */
 typedef struct nyausb_avrisp_callbacks {
     uint8_t (*transfer)(void *user, uint8_t out);
@@ -58,6 +73,12 @@ typedef struct nyausb_avrisp_callbacks {
     void (*set_sck)(void *user, uint8_t sck_duration);
     void (*enable)(void *user, bool enabled);
     void (*delay_ms)(void *user, uint16_t ms);
+    void (*pdi_connect)(void *user);
+    void (*pdi_disconnect)(void *user);
+    bool (*pdi_send)(void *user, uint8_t byte);
+    bool (*pdi_recv)(void *user, uint8_t *byte);
+    void (*pdi_lock)(void *user);
+    void (*pdi_unlock)(void *user);
 } nyausb_avrisp_callbacks_t;
 
 typedef struct nyausb_avrisp_config {
@@ -93,7 +114,13 @@ struct nyausb_avrisp {
     uint8_t must_load_extended;
     uint8_t tx_zlp;
     uint8_t tx_is_zlp;
+    uint8_t xprog_mode;
+    uint8_t xprog_active;
+    uint8_t xprog_nvmcmd_reg;
+    uint8_t xprog_nvmcsr_reg;
     uint16_t last_in_len;
+    uint16_t xprog_eeprom_page_size;
+    uint32_t xprog_nvm_base;
     uint32_t address;
     uint32_t poll_limit;
     uint8_t params[NYAUSB_AVRISP_PARAM_COUNT];

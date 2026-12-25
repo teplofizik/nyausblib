@@ -27,6 +27,52 @@
 #define CMD_READ_SIGNATURE_ISP 0x1Bu
 #define CMD_READ_OSCCAL_ISP 0x1Cu
 #define CMD_SPI_MULTI 0x1Du
+#define CMD_XPROG 0x50u
+#define CMD_XPROG_SETMODE 0x51u
+
+/* XPROG subcommands / parameters (AVRISP mkII XPROG protocol). */
+#define XPROG_CMD_ENTER_PROGMODE 0x01u
+#define XPROG_CMD_LEAVE_PROGMODE 0x02u
+#define XPROG_CMD_ERASE 0x03u
+#define XPROG_CMD_WRITE_MEM 0x04u
+#define XPROG_CMD_READ_MEM 0x05u
+#define XPROG_CMD_CRC 0x06u
+#define XPROG_CMD_SET_PARAM 0x07u
+
+#define XPROG_MODE_PDI 0x00u
+#define XPROG_MODE_JTAG 0x01u
+#define XPROG_MODE_TPI 0x02u
+
+#define XPROG_MEM_TYPE_APPL 1u
+#define XPROG_MEM_TYPE_BOOT 2u
+#define XPROG_MEM_TYPE_EEPROM 3u
+#define XPROG_MEM_TYPE_FUSE 4u
+#define XPROG_MEM_TYPE_LOCKBITS 5u
+#define XPROG_MEM_TYPE_USERSIG 6u
+#define XPROG_MEM_TYPE_FACTORY_CALIBRATION 7u
+
+#define XPROG_ERASE_CHIP 1u
+#define XPROG_ERASE_APP 2u
+#define XPROG_ERASE_BOOT 3u
+#define XPROG_ERASE_EEPROM 4u
+#define XPROG_ERASE_APP_PAGE 5u
+#define XPROG_ERASE_BOOT_PAGE 6u
+#define XPROG_ERASE_EEPROM_PAGE 7u
+#define XPROG_ERASE_USERSIG 8u
+
+#define XPROG_PAGEMODE_WRITE (1u << 1)
+#define XPROG_PAGEMODE_ERASE (1u << 0)
+
+#define XPROG_ERR_OK 0u
+#define XPROG_ERR_FAILED 1u
+#define XPROG_ERR_COLLISION 2u
+#define XPROG_ERR_TIMEOUT 3u
+
+#define XPROG_PARAM_NVMBASE 0x01u
+#define XPROG_PARAM_EEPPAGESIZE 0x02u
+#define XPROG_PARAM_NVMCMD_REG 0x03u
+#define XPROG_PARAM_NVMCSR_REG 0x04u
+#define XPROG_PARAM_UNKNOWN_1 0x05u
 
 /* V2 protocol status codes. */
 #define ST_OK 0x00u
@@ -62,6 +108,73 @@
 #define PROG_MODE_PAGED_VALUE_MASK 0x20u
 #define PROG_MODE_PAGED_READYBUSY_MASK 0x40u
 #define PROG_MODE_COMMIT_PAGE_MASK 0x80u
+
+/* PDI wire commands / registers (XMEGA). */
+#define PDI_CMD_LDS(asz, dsz) \
+    (uint8_t)(0x00u | ((asz) << 2) | (dsz))
+#define PDI_CMD_LD(pa, dsz) \
+    (uint8_t)(0x20u | ((pa) << 2) | (dsz))
+#define PDI_CMD_STS(asz, dsz) \
+    (uint8_t)(0x40u | ((asz) << 2) | (dsz))
+#define PDI_CMD_ST(pa, dsz) \
+    (uint8_t)(0x60u | ((pa) << 2) | (dsz))
+#define PDI_CMD_LDCS(reg) (uint8_t)(0x80u | ((reg) & 0x0Fu))
+#define PDI_CMD_REPEAT(dsz) (uint8_t)(0xA0u | ((dsz) & 0x03u))
+#define PDI_CMD_STCS(reg) (uint8_t)(0xC0u | ((reg) & 0x0Fu))
+#define PDI_CMD_KEY 0xE0u
+
+#define PDI_REG_STATUS 0x00u
+#define PDI_REG_RESET 0x01u
+#define PDI_REG_CTRL 0x02u
+#define PDI_STATUS_NVM 0x02u
+#define PDI_RESET_KEY 0x59u
+
+#define PDI_DATASIZE_1BYTE 0u
+#define PDI_DATASIZE_2BYTES 1u
+#define PDI_DATASIZE_3BYTES 2u
+#define PDI_DATASIZE_4BYTES 3u
+#define PDI_POINTER_INDIRECT 0u
+#define PDI_POINTER_INDIRECT_PI 1u
+#define PDI_POINTER_DIRECT 2u
+
+/* XMEGA NVM controller registers / commands. */
+#define XMEGA_NVM_REG_ADDR0 0x00u
+#define XMEGA_NVM_REG_DAT0 0x04u
+#define XMEGA_NVM_REG_CMD 0x0Au
+#define XMEGA_NVM_REG_CTRLA 0x0Bu
+#define XMEGA_NVM_REG_STATUS 0x0Fu
+#define XMEGA_NVM_BIT_CTRLA_CMDEX 0x01u
+
+#define XMEGA_NVM_CMD_READUSERSIG 0x01u
+#define XMEGA_NVM_CMD_READCALIB 0x02u
+#define XMEGA_NVM_CMD_READFUSES 0x07u
+#define XMEGA_NVM_CMD_CHIPERASE 0x40u
+#define XMEGA_NVM_CMD_READNVM 0x43u
+#define XMEGA_NVM_CMD_LOADFLASHPAGEBUFF 0x23u
+#define XMEGA_NVM_CMD_ERASEFLASHPAGEBUFF 0x26u
+#define XMEGA_NVM_CMD_WRITEFLASHPAGE 0x2Eu
+#define XMEGA_NVM_CMD_FLASHCRC 0x78u
+#define XMEGA_NVM_CMD_ERASEAPPSEC 0x20u
+#define XMEGA_NVM_CMD_ERASEAPPSECPAGE 0x22u
+#define XMEGA_NVM_CMD_WRITEAPPSECPAGE 0x24u
+#define XMEGA_NVM_CMD_APPCRC 0x38u
+#define XMEGA_NVM_CMD_ERASEBOOTSEC 0x68u
+#define XMEGA_NVM_CMD_ERASEBOOTSECPAGE 0x2Au
+#define XMEGA_NVM_CMD_WRITEBOOTSECPAGE 0x2Cu
+#define XMEGA_NVM_CMD_BOOTCRC 0x39u
+#define XMEGA_NVM_CMD_WRITEUSERSIG 0x1Au
+#define XMEGA_NVM_CMD_ERASEUSERSIG 0x18u
+#define XMEGA_NVM_CMD_WRITEFUSE 0x4Cu
+#define XMEGA_NVM_CMD_WRITELOCK 0x08u
+#define XMEGA_NVM_CMD_LOADEEPROMPAGEBUFF 0x33u
+#define XMEGA_NVM_CMD_ERASEEEPROMPAGEBUFF 0x36u
+#define XMEGA_NVM_CMD_ERASEEEPROM 0x30u
+#define XMEGA_NVM_CMD_ERASEEEPROMPAGE 0x32u
+#define XMEGA_NVM_CMD_ERASEWRITEEEPROMPAGE 0x35u
+
+static const uint8_t avr_pdi_nvmenable_key[8] = {
+    0x12u, 0x89u, 0xABu, 0x45u, 0xCDu, 0xD8u, 0x88u, 0xFFu
+};
 
 static const uint8_t avr_programmer_id[] = "AVRISP_MK2";
 
@@ -712,6 +825,720 @@ static void avr_proc_spi_multi(nyausb_avrisp_t *avr, const uint8_t *data,
     avr_tx_send(avr);
 }
 
+/* ------------------------------------------------------------------------- */
+/* XPROG / PDI (XMEGA)                                                       */
+/* ------------------------------------------------------------------------- */
+
+static bool avr_pdi_send(nyausb_avrisp_t *avr, uint8_t byte)
+{
+    if (avr->callbacks.pdi_send == NULL) {
+        return false;
+    }
+    return avr->callbacks.pdi_send(avr->user, byte);
+}
+
+static bool avr_pdi_recv(nyausb_avrisp_t *avr, uint8_t *byte)
+{
+    if (avr->callbacks.pdi_recv == NULL) {
+        return false;
+    }
+    return avr->callbacks.pdi_recv(avr->user, byte);
+}
+
+static void avr_pdi_lock(nyausb_avrisp_t *avr)
+{
+    if (avr->callbacks.pdi_lock != NULL) {
+        avr->callbacks.pdi_lock(avr->user);
+    }
+}
+
+static void avr_pdi_unlock(nyausb_avrisp_t *avr)
+{
+    if (avr->callbacks.pdi_unlock != NULL) {
+        avr->callbacks.pdi_unlock(avr->user);
+    }
+}
+
+static bool avr_pdi_send_bytes(nyausb_avrisp_t *avr, const uint8_t *data,
+                               uint16_t len)
+{
+    uint16_t i;
+
+    for (i = 0u; i < len; i++) {
+        if (!avr_pdi_send(avr, data[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool avr_pdi_send_addr(nyausb_avrisp_t *avr, uint32_t addr)
+{
+    uint8_t b[4];
+
+    b[0] = (uint8_t)(addr & 0xFFu);
+    b[1] = (uint8_t)((addr >> 8) & 0xFFu);
+    b[2] = (uint8_t)((addr >> 16) & 0xFFu);
+    b[3] = (uint8_t)((addr >> 24) & 0xFFu);
+    return avr_pdi_send_bytes(avr, b, 4u);
+}
+
+static bool avr_pdi_send_nvm_reg_addr(nyausb_avrisp_t *avr, uint8_t reg)
+{
+    return avr_pdi_send_addr(avr, avr->xprog_nvm_base | (uint32_t)reg);
+}
+
+/* Atmel-ICE uses REPEAT with a 2-byte count (0xA1 lo hi). */
+static bool avr_pdi_send_repeat(nyausb_avrisp_t *avr, uint16_t count)
+{
+    return avr_pdi_send(avr, PDI_CMD_REPEAT(PDI_DATASIZE_2BYTES)) &&
+           avr_pdi_send(avr, (uint8_t)(count & 0xFFu)) &&
+           avr_pdi_send(avr, (uint8_t)((count >> 8) & 0xFFu));
+}
+
+static bool avr_xmega_wait_nvm_busy(nyausb_avrisp_t *avr)
+{
+    uint32_t i;
+
+    for (i = 0u; i < avr->poll_limit; i++) {
+        uint8_t status = 0u;
+
+        if (!avr_pdi_send(avr, PDI_CMD_LDCS(PDI_REG_STATUS)) ||
+            !avr_pdi_recv(avr, &status)) {
+            return false;
+        }
+        if ((status & PDI_STATUS_NVM) != 0u) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool avr_xmega_wait_ctrl_busy(nyausb_avrisp_t *avr)
+{
+    uint32_t i;
+
+    for (i = 0u; i < avr->poll_limit; i++) {
+        uint8_t status = 0u;
+
+        if (!avr_pdi_send(avr, PDI_CMD_LDS(PDI_DATASIZE_4BYTES,
+                                           PDI_DATASIZE_1BYTE)) ||
+            !avr_pdi_send_nvm_reg_addr(avr, XMEGA_NVM_REG_STATUS) ||
+            !avr_pdi_recv(avr, &status)) {
+            return false;
+        }
+        if ((status & 0x80u) == 0u) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool avr_xmega_sts_nvm(nyausb_avrisp_t *avr, uint8_t reg,
+                              uint8_t value)
+{
+    if (!avr_pdi_send(avr, PDI_CMD_STS(PDI_DATASIZE_4BYTES,
+                                       PDI_DATASIZE_1BYTE)) ||
+        !avr_pdi_send_nvm_reg_addr(avr, reg)) {
+        return false;
+    }
+    return avr_pdi_send(avr, value);
+}
+
+/* Atmel-ICE prelude before signature/fuse reads: clear NVM.CMD, set
+ * NVM.DATA0=0xFF and read both back. */
+static bool avr_xmega_prep_nvm(nyausb_avrisp_t *avr)
+{
+    uint8_t dummy = 0u;
+
+    if (!avr_xmega_sts_nvm(avr, XMEGA_NVM_REG_CMD, 0x00u) ||
+        !avr_xmega_sts_nvm(avr, XMEGA_NVM_REG_DAT0, 0xFFu) ||
+        !avr_pdi_send(avr, PDI_CMD_LDS(PDI_DATASIZE_4BYTES,
+                                       PDI_DATASIZE_1BYTE)) ||
+        !avr_pdi_send_nvm_reg_addr(avr, XMEGA_NVM_REG_CMD) ||
+        !avr_pdi_recv(avr, &dummy) ||
+        !avr_pdi_send(avr, PDI_CMD_LDS(PDI_DATASIZE_4BYTES,
+                                       PDI_DATASIZE_1BYTE)) ||
+        !avr_pdi_send_nvm_reg_addr(avr, XMEGA_NVM_REG_DAT0) ||
+        !avr_pdi_recv(avr, &dummy)) {
+        return false;
+    }
+    return true;
+}
+
+static bool avr_xmega_read_ptr(nyausb_avrisp_t *avr, uint32_t addr,
+                               uint8_t *buf, uint16_t len)
+{
+    uint16_t i;
+
+    if (!avr_pdi_send(avr, PDI_CMD_ST(PDI_POINTER_DIRECT,
+                                      PDI_DATASIZE_4BYTES)) ||
+        !avr_pdi_send_addr(avr, addr)) {
+        return false;
+    }
+    if (len > 1u) {
+        if (!avr_pdi_send_repeat(avr, (uint16_t)(len - 1u))) {
+            return false;
+        }
+    }
+    if (!avr_pdi_send(avr, PDI_CMD_LD(PDI_POINTER_INDIRECT_PI,
+                                      PDI_DATASIZE_1BYTE))) {
+        return false;
+    }
+    for (i = 0u; i < len; i++) {
+        if (!avr_pdi_recv(avr, &buf[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool avr_xmega_enable_pdi(nyausb_avrisp_t *avr)
+{
+    uint8_t i;
+    uint8_t tmp = 0u;
+    bool ok;
+
+    if (avr->callbacks.pdi_connect == NULL ||
+        avr->callbacks.pdi_send == NULL ||
+        avr->callbacks.pdi_recv == NULL) {
+        return false;
+    }
+    avr_pdi_lock(avr);
+    avr->callbacks.pdi_connect(avr->user);
+    /* Match Atmel-ICE initialization: CTRL=0xC6, STATUS=0xFD, RESET key,
+     * NVM activation key. */
+    ok = avr_pdi_send(avr, PDI_CMD_STCS(PDI_REG_CTRL)) &&
+         avr_pdi_send(avr, 0xC6u) &&
+         avr_pdi_send(avr, PDI_CMD_LDCS(PDI_REG_CTRL)) &&
+         avr_pdi_recv(avr, &tmp) &&
+         avr_pdi_send(avr, PDI_CMD_STCS(PDI_REG_STATUS)) &&
+         avr_pdi_send(avr, 0xFDu) &&
+         avr_pdi_send(avr, PDI_CMD_LDCS(PDI_REG_STATUS)) &&
+         avr_pdi_recv(avr, &tmp) &&
+         avr_pdi_send(avr, PDI_CMD_STCS(PDI_REG_RESET)) &&
+         avr_pdi_send(avr, PDI_RESET_KEY) &&
+         avr_pdi_send(avr, PDI_CMD_KEY);
+    if (ok) {
+        for (i = 8u; i > 0u; i--) {
+            if (!avr_pdi_send(avr, avr_pdi_nvmenable_key[i - 1u])) {
+                ok = false;
+                break;
+            }
+        }
+    }
+    if (ok) {
+        ok = avr_xmega_wait_nvm_busy(avr);
+    }
+    avr_pdi_unlock(avr);
+    return ok;
+}
+
+static void avr_xmega_disable_pdi(nyausb_avrisp_t *avr)
+{
+    uint8_t timeout = 20u;
+
+    avr_pdi_lock(avr);
+    (void)avr_xmega_wait_nvm_busy(avr);
+    do {
+        uint8_t value = 1u;
+
+        if (!avr_pdi_send(avr, PDI_CMD_STCS(PDI_REG_RESET)) ||
+            !avr_pdi_send(avr, 0x00u) ||
+            !avr_pdi_send(avr, PDI_CMD_LDCS(PDI_REG_RESET)) ||
+            !avr_pdi_recv(avr, &value)) {
+            break;
+        }
+        if (value == 0x00u) {
+            break;
+        }
+    } while (--timeout != 0u);
+    if (avr->callbacks.pdi_disconnect != NULL) {
+        avr->callbacks.pdi_disconnect(avr->user);
+    }
+    avr_pdi_unlock(avr);
+}
+
+static bool avr_xmega_read_memory(nyausb_avrisp_t *avr, uint8_t memtype,
+                                  uint32_t addr, uint8_t *buf, uint16_t len)
+{
+    uint8_t nvm_cmd = 0u;
+    bool use_cmd = false;
+    bool ok;
+
+    if (memtype == XPROG_MEM_TYPE_FUSE) {
+        nvm_cmd = XMEGA_NVM_CMD_READFUSES;
+        use_cmd = true;
+        if (addr < 0x00800000u) {
+            addr = 0x008F0020u + (addr & 0xFFu);
+        }
+    } else if (memtype == XPROG_MEM_TYPE_LOCKBITS) {
+        nvm_cmd = XMEGA_NVM_CMD_READFUSES;
+        use_cmd = true;
+        if (addr < 0x00800000u) {
+            addr = 0x008F0027u + (addr & 0xFFu);
+        }
+    } else if (memtype == XPROG_MEM_TYPE_USERSIG) {
+        nvm_cmd = XMEGA_NVM_CMD_READUSERSIG;
+        use_cmd = true;
+        if (addr < 0x00800000u) {
+            addr = 0x00850000u + addr;
+        }
+    } else if (memtype == XPROG_MEM_TYPE_FACTORY_CALIBRATION) {
+        nvm_cmd = XMEGA_NVM_CMD_READCALIB;
+        use_cmd = true;
+        if (addr < 0x01000000u) {
+            addr = 0x01000000u + addr;
+        }
+    } else if (addr >= 0x008F0020u && addr < 0x008F0028u) {
+        nvm_cmd = XMEGA_NVM_CMD_READFUSES;
+        use_cmd = true;
+    } else if ((memtype == XPROG_MEM_TYPE_APPL ||
+                memtype == XPROG_MEM_TYPE_BOOT ||
+                memtype == XPROG_MEM_TYPE_EEPROM) &&
+               addr < 0x01000000u) {
+        /* Flash/EEPROM are read through the NVM READ_NVM command; the
+         * signature row (0x01000090) is read directly without a command. */
+        nvm_cmd = XMEGA_NVM_CMD_READNVM;
+        use_cmd = true;
+    }
+    avr_pdi_lock(avr);
+    ok = avr_xmega_prep_nvm(avr);
+    if (ok && use_cmd) {
+        ok = avr_xmega_sts_nvm(avr, XMEGA_NVM_REG_CMD, nvm_cmd);
+    }
+    if (ok) {
+        ok = avr_xmega_read_ptr(avr, addr, buf, len);
+    }
+    avr_pdi_unlock(avr);
+    return ok;
+}
+
+static bool avr_xmega_write_byte(nyausb_avrisp_t *avr, uint8_t cmd,
+                                 uint32_t addr, uint8_t value)
+{
+    if (!avr_xmega_wait_ctrl_busy(avr) ||
+        !avr_xmega_sts_nvm(avr, XMEGA_NVM_REG_CMD, cmd) ||
+        !avr_pdi_send(avr, PDI_CMD_STS(PDI_DATASIZE_4BYTES,
+                                       PDI_DATASIZE_1BYTE)) ||
+        !avr_pdi_send_addr(avr, addr)) {
+        return false;
+    }
+    return avr_pdi_send(avr, value);
+}
+
+static bool avr_xmega_write_page(nyausb_avrisp_t *avr, uint8_t write_buff,
+                                 uint8_t erase_buff, uint8_t write_page,
+                                 uint8_t page_mode, uint32_t addr,
+                                 const uint8_t *data, uint16_t len)
+{
+    uint16_t i;
+
+    if ((page_mode & XPROG_PAGEMODE_ERASE) != 0u) {
+        if (!avr_xmega_wait_ctrl_busy(avr) ||
+            !avr_xmega_sts_nvm(avr, XMEGA_NVM_REG_CMD, erase_buff) ||
+            !avr_xmega_sts_nvm(avr, XMEGA_NVM_REG_CTRLA,
+                               XMEGA_NVM_BIT_CTRLA_CMDEX)) {
+            return false;
+        }
+    }
+    if (len > 0u) {
+        if (!avr_xmega_wait_ctrl_busy(avr) ||
+            !avr_xmega_sts_nvm(avr, XMEGA_NVM_REG_CMD, write_buff) ||
+            !avr_pdi_send(avr, PDI_CMD_ST(PDI_POINTER_DIRECT,
+                                          PDI_DATASIZE_4BYTES)) ||
+            !avr_pdi_send_addr(avr, addr) ||
+            !avr_pdi_send_repeat(avr, (uint16_t)(len - 1u)) ||
+            !avr_pdi_send(avr, PDI_CMD_ST(PDI_POINTER_INDIRECT_PI,
+                                          PDI_DATASIZE_1BYTE))) {
+            return false;
+        }
+        for (i = 0u; i < len; i++) {
+            if (!avr_pdi_send(avr, data[i])) {
+                return false;
+            }
+        }
+    }
+    if ((page_mode & XPROG_PAGEMODE_WRITE) != 0u) {
+        if (!avr_xmega_wait_ctrl_busy(avr) ||
+            !avr_xmega_sts_nvm(avr, XMEGA_NVM_REG_CMD, write_page) ||
+            !avr_pdi_send(avr, PDI_CMD_STS(PDI_DATASIZE_4BYTES,
+                                           PDI_DATASIZE_1BYTE)) ||
+            !avr_pdi_send_addr(avr, addr) ||
+            !avr_pdi_send(avr, 0x00u)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool avr_xmega_erase(nyausb_avrisp_t *avr, uint8_t cmd,
+                            uint32_t addr)
+{
+    uint16_t i;
+
+    if (!avr_xmega_wait_ctrl_busy(avr)) {
+        return false;
+    }
+    if (cmd == XMEGA_NVM_CMD_CHIPERASE) {
+        if (!avr_xmega_sts_nvm(avr, XMEGA_NVM_REG_CMD, cmd) ||
+            !avr_xmega_sts_nvm(avr, XMEGA_NVM_REG_CTRLA,
+                               XMEGA_NVM_BIT_CTRLA_CMDEX)) {
+            return false;
+        }
+    } else if (cmd == XMEGA_NVM_CMD_ERASEEEPROM) {
+        if (avr->xprog_eeprom_page_size == 0u) {
+            return false;
+        }
+        if (!avr_xmega_sts_nvm(avr, XMEGA_NVM_REG_CMD,
+                               XMEGA_NVM_CMD_ERASEEEPROMPAGEBUFF) ||
+            !avr_xmega_sts_nvm(avr, XMEGA_NVM_REG_CTRLA,
+                               XMEGA_NVM_BIT_CTRLA_CMDEX) ||
+            !avr_xmega_wait_ctrl_busy(avr) ||
+            !avr_xmega_sts_nvm(avr, XMEGA_NVM_REG_CMD,
+                               XMEGA_NVM_CMD_LOADEEPROMPAGEBUFF) ||
+            !avr_pdi_send(avr, PDI_CMD_ST(PDI_POINTER_DIRECT,
+                                          PDI_DATASIZE_4BYTES)) ||
+            !avr_pdi_send_addr(avr, addr) ||
+            !avr_pdi_send_repeat(avr,
+                                 (uint16_t)(avr->xprog_eeprom_page_size - 1u)) ||
+            !avr_pdi_send(avr, PDI_CMD_ST(PDI_POINTER_INDIRECT_PI,
+                                          PDI_DATASIZE_1BYTE))) {
+            return false;
+        }
+        for (i = 0u; i < avr->xprog_eeprom_page_size; i++) {
+            if (!avr_pdi_send(avr, 0x00u)) {
+                return false;
+            }
+        }
+        if (!avr_xmega_sts_nvm(avr, XMEGA_NVM_REG_CMD, cmd) ||
+            !avr_xmega_sts_nvm(avr, XMEGA_NVM_REG_CTRLA,
+                               XMEGA_NVM_BIT_CTRLA_CMDEX)) {
+            return false;
+        }
+    } else {
+        if (!avr_xmega_sts_nvm(avr, XMEGA_NVM_REG_CMD, cmd) ||
+            !avr_pdi_send(avr, PDI_CMD_STS(PDI_DATASIZE_4BYTES,
+                                           PDI_DATASIZE_1BYTE)) ||
+            !avr_pdi_send_addr(avr, addr) ||
+            !avr_pdi_send(avr, 0x00u)) {
+            return false;
+        }
+    }
+    return avr_xmega_wait_nvm_busy(avr);
+}
+
+static bool avr_xmega_get_crc(nyausb_avrisp_t *avr, uint8_t cmd,
+                              uint8_t crc[3])
+{
+    uint8_t i;
+
+    if (!avr_xmega_wait_ctrl_busy(avr) ||
+        !avr_xmega_sts_nvm(avr, XMEGA_NVM_REG_CMD, cmd) ||
+        !avr_xmega_sts_nvm(avr, XMEGA_NVM_REG_CTRLA,
+                           XMEGA_NVM_BIT_CTRLA_CMDEX) ||
+        !avr_xmega_wait_nvm_busy(avr) ||
+        !avr_xmega_wait_ctrl_busy(avr) ||
+        !avr_pdi_send(avr, PDI_CMD_ST(PDI_POINTER_DIRECT,
+                                      PDI_DATASIZE_4BYTES)) ||
+        !avr_pdi_send_nvm_reg_addr(avr, XMEGA_NVM_REG_DAT0) ||
+        !avr_pdi_send_repeat(avr, 2u) ||
+        !avr_pdi_send(avr, PDI_CMD_LD(PDI_POINTER_INDIRECT_PI,
+                                      PDI_DATASIZE_1BYTE))) {
+        return false;
+    }
+    for (i = 0u; i < 3u; i++) {
+        if (!avr_pdi_recv(avr, &crc[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void avr_proc_xprog_setmode(nyausb_avrisp_t *avr,
+                                   const uint8_t *data, uint16_t len)
+{
+    uint8_t status = ST_CMD_FAILED;
+
+    if (len >= 2u && data[1] != XPROG_MODE_JTAG) {
+        avr->xprog_mode = data[1];
+        status = ST_OK;
+    }
+    avr_reply2(avr, CMD_XPROG_SETMODE, status);
+}
+
+static void avr_proc_xprog(nyausb_avrisp_t *avr, const uint8_t *data,
+                           uint16_t len)
+{
+    uint8_t xcmd;
+    uint8_t status = XPROG_ERR_FAILED;
+
+    if (len < 2u) {
+        avr_tx_begin(avr);
+        avr_tx_put(avr, CMD_XPROG);
+        avr_tx_put(avr, XPROG_ERR_FAILED);
+        avr_tx_put(avr, XPROG_ERR_FAILED);
+        avr_tx_send(avr);
+        return;
+    }
+    xcmd = data[1];
+
+    switch (xcmd) {
+    case XPROG_CMD_ENTER_PROGMODE:
+        status = XPROG_ERR_FAILED;
+        if (avr->xprog_mode == XPROG_MODE_PDI) {
+            if (avr_xmega_enable_pdi(avr)) {
+                avr->xprog_active = 1u;
+                status = XPROG_ERR_OK;
+            }
+        }
+        avr_tx_begin(avr);
+        avr_tx_put(avr, CMD_XPROG);
+        avr_tx_put(avr, xcmd);
+        avr_tx_put(avr, status);
+        avr_tx_send(avr);
+        break;
+
+    case XPROG_CMD_LEAVE_PROGMODE:
+        status = XPROG_ERR_OK;
+        if (avr->xprog_mode == XPROG_MODE_PDI) {
+            avr_xmega_disable_pdi(avr);
+            avr->xprog_active = 0u;
+        } else {
+            status = XPROG_ERR_FAILED;
+        }
+        avr_tx_begin(avr);
+        avr_tx_put(avr, CMD_XPROG);
+        avr_tx_put(avr, xcmd);
+        avr_tx_put(avr, status);
+        avr_tx_send(avr);
+        break;
+
+    case XPROG_CMD_ERASE:
+        if (len >= 7u && avr->xprog_mode == XPROG_MODE_PDI) {
+            uint8_t memtype = data[2];
+            uint32_t addr = avr_be32(&data[3]);
+            uint8_t erase_cmd;
+
+            switch (memtype) {
+            case XPROG_ERASE_CHIP:
+                erase_cmd = XMEGA_NVM_CMD_CHIPERASE;
+                break;
+            case XPROG_ERASE_APP:
+                erase_cmd = XMEGA_NVM_CMD_ERASEAPPSEC;
+                break;
+            case XPROG_ERASE_BOOT:
+                erase_cmd = XMEGA_NVM_CMD_ERASEBOOTSEC;
+                break;
+            case XPROG_ERASE_EEPROM:
+                erase_cmd = XMEGA_NVM_CMD_ERASEEEPROM;
+                break;
+            case XPROG_ERASE_APP_PAGE:
+                erase_cmd = XMEGA_NVM_CMD_ERASEAPPSECPAGE;
+                break;
+            case XPROG_ERASE_BOOT_PAGE:
+                erase_cmd = XMEGA_NVM_CMD_ERASEBOOTSECPAGE;
+                break;
+            case XPROG_ERASE_EEPROM_PAGE:
+                erase_cmd = XMEGA_NVM_CMD_ERASEEEPROMPAGE;
+                break;
+            case XPROG_ERASE_USERSIG:
+                erase_cmd = XMEGA_NVM_CMD_ERASEUSERSIG;
+                break;
+            default:
+                erase_cmd = 0x00u;
+                break;
+            }
+            status = avr_xmega_erase(avr, erase_cmd, addr) ?
+                     XPROG_ERR_OK : XPROG_ERR_TIMEOUT;
+        }
+        avr_tx_begin(avr);
+        avr_tx_put(avr, CMD_XPROG);
+        avr_tx_put(avr, xcmd);
+        avr_tx_put(avr, status);
+        avr_tx_send(avr);
+        break;
+
+    case XPROG_CMD_WRITE_MEM:
+        if (len >= 10u && avr->xprog_mode == XPROG_MODE_PDI) {
+            uint8_t memtype = data[2];
+            uint8_t page_mode = data[3];
+            uint32_t addr = avr_be32(&data[4]);
+            uint16_t size = avr_be16(&data[8]);
+            uint8_t write_cmd = XMEGA_NVM_CMD_WRITEFLASHPAGE;
+            uint8_t buff_cmd = XMEGA_NVM_CMD_LOADFLASHPAGEBUFF;
+            uint8_t erase_cmd = XMEGA_NVM_CMD_ERASEFLASHPAGEBUFF;
+            bool paged = true;
+            bool ok;
+
+            if ((uint32_t)size > 256u || (uint32_t)len < 10u + size) {
+                status = XPROG_ERR_FAILED;
+            } else {
+                switch (memtype) {
+                case XPROG_MEM_TYPE_APPL:
+                    write_cmd = XMEGA_NVM_CMD_WRITEAPPSECPAGE;
+                    break;
+                case XPROG_MEM_TYPE_BOOT:
+                    write_cmd = XMEGA_NVM_CMD_WRITEBOOTSECPAGE;
+                    break;
+                case XPROG_MEM_TYPE_EEPROM:
+                    write_cmd = XMEGA_NVM_CMD_ERASEWRITEEEPROMPAGE;
+                    buff_cmd = XMEGA_NVM_CMD_LOADEEPROMPAGEBUFF;
+                    erase_cmd = XMEGA_NVM_CMD_ERASEEEPROMPAGEBUFF;
+                    break;
+                case XPROG_MEM_TYPE_USERSIG:
+                    write_cmd = XMEGA_NVM_CMD_WRITEUSERSIG;
+                    break;
+                case XPROG_MEM_TYPE_FUSE:
+                    write_cmd = XMEGA_NVM_CMD_WRITEFUSE;
+                    paged = false;
+                    break;
+                case XPROG_MEM_TYPE_LOCKBITS:
+                    write_cmd = XMEGA_NVM_CMD_WRITELOCK;
+                    paged = false;
+                    break;
+                default:
+                    break;
+                }
+                if (paged) {
+                    ok = avr_xmega_write_page(avr, buff_cmd, erase_cmd,
+                                              write_cmd, page_mode, addr,
+                                              &data[10], size);
+                } else if (size > 0u) {
+                    ok = avr_xmega_write_byte(avr, write_cmd, addr, data[10]);
+                } else {
+                    ok = false;
+                }
+                status = ok ? XPROG_ERR_OK : XPROG_ERR_TIMEOUT;
+            }
+        }
+        avr_tx_begin(avr);
+        avr_tx_put(avr, CMD_XPROG);
+        avr_tx_put(avr, xcmd);
+        avr_tx_put(avr, status);
+        avr_tx_send(avr);
+        break;
+
+    case XPROG_CMD_READ_MEM:
+        if (len >= 9u && avr->xprog_mode == XPROG_MODE_PDI) {
+            uint8_t memtype = data[2];
+            uint32_t addr = avr_be32(&data[3]);
+            uint16_t size = avr_be16(&data[7]);
+
+            if (size <= 256u) {
+                avr_tx_begin(avr);
+                avr_tx_put(avr, CMD_XPROG);
+                avr_tx_put(avr, xcmd);
+                avr_tx_put(avr, XPROG_ERR_OK);
+                if (avr_xmega_read_memory(avr, memtype, addr,
+                                          &avr->tx_buf[avr->tx_len], size)) {
+                    avr->tx_len = (uint16_t)(avr->tx_len + size);
+                } else {
+                    avr->tx_buf[2] = XPROG_ERR_TIMEOUT;
+                }
+                avr_tx_send(avr);
+                return;
+            }
+        }
+        avr_tx_begin(avr);
+        avr_tx_put(avr, CMD_XPROG);
+        avr_tx_put(avr, xcmd);
+        avr_tx_put(avr, XPROG_ERR_FAILED);
+        avr_tx_send(avr);
+        break;
+
+    case XPROG_CMD_CRC:
+        if (len >= 3u && avr->xprog_mode == XPROG_MODE_PDI) {
+            uint8_t crc_cmd;
+            uint8_t crc[3] = { 0u, 0u, 0u };
+
+            switch (data[2]) {
+            case 1u: /* APP CRC */
+                crc_cmd = XMEGA_NVM_CMD_APPCRC;
+                break;
+            case 2u: /* BOOT CRC */
+                crc_cmd = XMEGA_NVM_CMD_BOOTCRC;
+                break;
+            default:
+                crc_cmd = XMEGA_NVM_CMD_FLASHCRC;
+                break;
+            }
+            avr_tx_begin(avr);
+            avr_tx_put(avr, CMD_XPROG);
+            avr_tx_put(avr, xcmd);
+            if (avr_xmega_get_crc(avr, crc_cmd, crc)) {
+                avr_tx_put(avr, XPROG_ERR_OK);
+                avr_tx_put(avr, crc[2]);
+                avr_tx_put(avr, crc[0]);
+                avr_tx_put(avr, crc[1]);
+            } else {
+                avr_tx_put(avr, XPROG_ERR_TIMEOUT);
+            }
+            avr_tx_send(avr);
+            return;
+        }
+        status = XPROG_ERR_FAILED;
+        avr_tx_begin(avr);
+        avr_tx_put(avr, CMD_XPROG);
+        avr_tx_put(avr, xcmd);
+        avr_tx_put(avr, status);
+        avr_tx_send(avr);
+        break;
+
+    case XPROG_CMD_SET_PARAM:
+        status = XPROG_ERR_FAILED;
+        if (len >= 3u) {
+            switch (data[2]) {
+            case XPROG_PARAM_NVMBASE:
+                if (len >= 7u) {
+                    avr->xprog_nvm_base = avr_be32(&data[3]);
+                    status = XPROG_ERR_OK;
+                }
+                break;
+            case XPROG_PARAM_EEPPAGESIZE:
+                if (len >= 5u) {
+                    avr->xprog_eeprom_page_size = avr_be16(&data[3]);
+                    status = XPROG_ERR_OK;
+                }
+                break;
+            case XPROG_PARAM_NVMCMD_REG:
+                if (len >= 4u) {
+                    avr->xprog_nvmcmd_reg = data[3];
+                    status = XPROG_ERR_OK;
+                }
+                break;
+            case XPROG_PARAM_NVMCSR_REG:
+                if (len >= 4u) {
+                    avr->xprog_nvmcsr_reg = data[3];
+                    status = XPROG_ERR_OK;
+                }
+                break;
+            case XPROG_PARAM_UNKNOWN_1:
+                if (len >= 5u) {
+                    status = XPROG_ERR_OK;
+                }
+                break;
+            default:
+                break;
+            }
+        }
+        avr_tx_begin(avr);
+        avr_tx_put(avr, CMD_XPROG);
+        avr_tx_put(avr, xcmd);
+        avr_tx_put(avr, status);
+        avr_tx_send(avr);
+        break;
+
+    default:
+        avr_tx_begin(avr);
+        avr_tx_put(avr, CMD_XPROG);
+        avr_tx_put(avr, xcmd);
+        avr_tx_put(avr, XPROG_ERR_FAILED);
+        avr_tx_send(avr);
+        break;
+    }
+}
+
 static void avr_process(nyausb_avrisp_t *avr, uint16_t len)
 {
     const uint8_t *data = avr->rx_buf;
@@ -769,6 +1596,12 @@ static void avr_process(nyausb_avrisp_t *avr, uint16_t len)
     case CMD_SPI_MULTI:
         avr_proc_spi_multi(avr, data, len);
         break;
+    case CMD_XPROG_SETMODE:
+        avr_proc_xprog_setmode(avr, data, len);
+        break;
+    case CMD_XPROG:
+        avr_proc_xprog(avr, data, len);
+        break;
     default:
         avr_reply2(avr, cmd, ST_CMD_UNKNOWN);
         break;
@@ -801,6 +1634,8 @@ static bool avr_cmd_known(uint8_t cmd)
     case CMD_READ_SIGNATURE_ISP:
     case CMD_READ_OSCCAL_ISP:
     case CMD_SPI_MULTI:
+    case CMD_XPROG:
+    case CMD_XPROG_SETMODE:
         return true;
     default:
         return false;
@@ -852,6 +1687,49 @@ static uint16_t avr_expected_len(const uint8_t *p, uint16_t have)
             return 0u;
         }
         return (uint16_t)(4u + p[1]);
+    case CMD_XPROG_SETMODE:
+        return 2u;
+    case CMD_XPROG:
+        if (have < 2u) {
+            return 0u;
+        }
+        switch (p[1]) {
+        case XPROG_CMD_ENTER_PROGMODE:
+        case XPROG_CMD_LEAVE_PROGMODE:
+            return 2u;
+        case XPROG_CMD_ERASE:
+            return 7u;
+        case XPROG_CMD_WRITE_MEM:
+            if (have < 10u) {
+                return 0u;
+            } else {
+                uint16_t size = avr_be16(&p[8]);
+                return (size <= 256u) ? (uint16_t)(10u + size) : 10u;
+            }
+        case XPROG_CMD_READ_MEM:
+            return 9u;
+        case XPROG_CMD_CRC:
+            return 3u;
+        case XPROG_CMD_SET_PARAM:
+            if (have < 3u) {
+                return 0u;
+            }
+            switch (p[2]) {
+            case XPROG_PARAM_NVMBASE:
+                return 7u;
+            case XPROG_PARAM_EEPPAGESIZE:
+                return 5u;
+            case XPROG_PARAM_NVMCMD_REG:
+            case XPROG_PARAM_NVMCSR_REG:
+                return 4u;
+            case XPROG_PARAM_UNKNOWN_1:
+                return 5u;
+            default:
+                return 3u;
+            }
+        default:
+            return 2u;
+        }
     default:
         return 1u;
     }
@@ -962,6 +1840,12 @@ static nyausb_status_t avr_configured(nyausb_function_t *fn, bool configured)
     avr->address = 0u;
     avr->active = 0u;
     if (!configured) {
+        if (avr->xprog_active != 0u) {
+            if (avr->callbacks.pdi_disconnect != NULL) {
+                avr->callbacks.pdi_disconnect(avr->user);
+            }
+            avr->xprog_active = 0u;
+        }
         return NYAUSB_OK;
     }
     if (avr->ep_in == NULL || avr->ep_out == NULL) {
@@ -1071,6 +1955,12 @@ void nyausb_avrisp_init(nyausb_avrisp_t *avr, void *user,
     avr->params[NYAUSB_AVRISP_PARAM_RESET_POLARITY] = avr->config.reset_polarity;
     avr->params[NYAUSB_AVRISP_PARAM_STATUS_TGT_CONN] = ST_OK;
     avr->params[NYAUSB_AVRISP_PARAM_DISCHARGE_DELAY] = avr->config.discharge_delay;
+    avr->xprog_mode = XPROG_MODE_PDI;
+    avr->xprog_active = 0u;
+    avr->xprog_nvm_base = 0x010001C0u;
+    avr->xprog_eeprom_page_size = 32u;
+    avr->xprog_nvmcmd_reg = 0x33u;
+    avr->xprog_nvmcsr_reg = 0x32u;
 }
 
 bool nyausb_avrisp_is_configured(const nyausb_avrisp_t *avr)
